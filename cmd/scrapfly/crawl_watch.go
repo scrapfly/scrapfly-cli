@@ -133,7 +133,7 @@ func renderWatchTerminal(w *os.File, uuid string, st *scrapfly.CrawlerStatus, el
 		fmt.Fprintf(w, "To fetch one page, try:     scrapfly crawl contents %s --url <URL> --format html --plain\n", uuid)
 		fmt.Fprintf(w, "To download WARC, try:      scrapfly -o crawl.warc.gz crawl artifact %s --type warc\n", uuid)
 		fmt.Fprintln(w)
-		fmt.Fprintln(w, "Note: markdown/text/clean_html are only available if the crawl was started with --content-format <fmt>.")
+		fmt.Fprintln(w, "Note: markdown/axtree/text/clean_html are only available if the crawl was started with --content-format <fmt>.")
 	}
 }
 

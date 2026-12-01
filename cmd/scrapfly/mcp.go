@@ -100,7 +100,7 @@ type mcpScrapeArgs struct {
 	Unblocker        *bool  `json:"unblocker,omitempty"          jsonschema:"enable the Unblocker (anti-bot bypass), sent as asp=true"`
 	ASP              *bool  `json:"asp,omitempty"                jsonschema:"deprecated alias for unblocker; still honored, and it wins when both are given"`
 	Country          string `json:"country,omitempty"            jsonschema:"Proxy country selection (e.g. us or us,ca). Supports exclusions and weighted entries."`
-	Format           string `json:"format,omitempty"             jsonschema:"response format: raw|markdown|clean_html|text"`
+	Format           string `json:"format,omitempty"             jsonschema:"response format: raw|markdown|axtree|clean_html|text"`
 	ExtractionPrompt string `json:"extraction_prompt,omitempty"  jsonschema:"AI extraction prompt applied to the scraped content"`
 	ExtractionModel  string `json:"extraction_model,omitempty"   jsonschema:"named extraction model (product, article, job_posting, ...)"`
 	WaitForSelector  string `json:"wait_for_selector,omitempty"  jsonschema:"CSS selector to wait for before capturing (requires render_js)"`
@@ -127,7 +127,7 @@ type mcpCrawlArgs struct {
 	URL           string   `json:"url"                         jsonschema:"seed URL"`
 	MaxPages      int      `json:"max_pages,omitempty"         jsonschema:"page limit (0 = server default)"`
 	MaxDepth      int      `json:"max_depth,omitempty"         jsonschema:"link-depth limit"`
-	ContentFormat []string `json:"content_formats,omitempty"   jsonschema:"content formats: markdown|html|clean_html|text|json|extracted_data|page_metadata"`
+	ContentFormat []string `json:"content_formats,omitempty"   jsonschema:"content formats: markdown|axtree|html|clean_html|text|json|extracted_data|page_metadata"`
 	ProxyPool     string   `json:"proxy_pool,omitempty"        jsonschema:"proxy pool for crawled pages, sent as given: public_datacenter_pool (the default), public_residential_pool, public_tor_pool or a pool of your own"`
 	Unblocker     *bool    `json:"unblocker,omitempty"         jsonschema:"enable the Unblocker (anti-bot bypass) on crawled pages, sent as asp=true"`
 	ASP           *bool    `json:"asp,omitempty"               jsonschema:"deprecated alias for unblocker; still honored, and it wins when both are given"`

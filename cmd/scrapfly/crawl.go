@@ -129,7 +129,7 @@ func bindCrawlStartFlags(cmd *cobra.Command, f *crawlStartFlags) {
 	cmd.Flags().StringVar(&f.respectRobots, "respect-robots-txt", "", "true|false (tri-state; empty = server default true)")
 	cmd.Flags().BoolVar(&f.cache, "cache", false, "enable caching on child scrapes")
 	cmd.Flags().IntVar(&f.cacheTTL, "cache-ttl", 0, "cache TTL seconds (0-604800)")
-	cmd.Flags().StringSliceVar(&f.contentFormats, "content-format", nil, "html|clean_html|markdown|text|json|extracted_data|page_metadata (repeatable)")
+	cmd.Flags().StringSliceVar(&f.contentFormats, "content-format", nil, "html|clean_html|markdown|axtree|text|json|extracted_data|page_metadata (repeatable)")
 	cmd.Flags().BoolVar(&f.search, "search", false, "build a semantic search index during the crawl (query it with crawl search / crawl prompt)")
 	cmd.Flags().BoolVar(&f.refresh, "refresh", false, "keep this crawl fresh: re-scrape its own URLs in place on a period, same UUID")
 	cmd.Flags().IntVar(&f.refreshInterval, "refresh-interval", 0, "seconds between refresh runs, 3600-7776000 (0 = server default)")
@@ -371,7 +371,7 @@ func newCrawlContentCmd(flags *rootFlags) *cobra.Command {
 			return out.WriteSuccess(os.Stdout, flags.pretty, "crawl.contents", res)
 		},
 	}
-	cmd.Flags().StringVar(&format, "format", "", "content format (html|clean_html|markdown|text|json|extracted_data|page_metadata)")
+	cmd.Flags().StringVar(&format, "format", "", "content format (html|clean_html|markdown|axtree|text|json|extracted_data|page_metadata)")
 	cmd.Flags().StringVar(&url, "url", "", "filter to single URL")
 	cmd.Flags().IntVar(&limit, "limit", 0, "max URLs in bulk mode (default server 10, max 50)")
 	cmd.Flags().IntVar(&offset, "offset", 0, "offset in bulk mode")

@@ -76,7 +76,7 @@ browser data, cost) as JSON, or a human summary with --pretty.
 Flag groups:
   Rendering:       --render-js --wait-for-selector --rendering-wait --auto-scroll
   Proxy/anti-bot:  --unblocker --proxy-pool --country --cost-budget
-  Output format:   --format raw|markdown|clean_html|text [--format-option ...]
+  Output format:   --format raw|markdown|axtree|clean_html|text [--format-option ...]
   Extraction:      --extraction-prompt | --extraction-model | --extraction-template
   Request shape:   --method --header k=v --cookie n=v --body | --body-file
   Session/cache:   --session --cache --cache-ttl
@@ -364,7 +364,7 @@ Flag groups:
 	cmd.Flags().StringVar(&session, "session", "", "persistent session id")
 	cmd.Flags().BoolVar(&sessionStickyProxy, "session-sticky-proxy", false, "stick proxy across session")
 
-	cmd.Flags().StringVarP(&format, "format", "f", "", "response format: raw|markdown|clean_html|text")
+	cmd.Flags().StringVarP(&format, "format", "f", "", "response format: raw|markdown|axtree|clean_html|text")
 	cmd.Flags().StringSliceVar(&formatOptions, "format-option", nil, "format options (repeatable)")
 	cmd.Flags().BoolVar(&screenshotFull, "screenshot", false, "also capture a fullpage screenshot (forces --render-js; returned in result.screenshots)")
 	cmd.Flags().BoolVar(&onlyMainContent, "only-main-content", false, "alias: set --format markdown if no format given (strips boilerplate)")
