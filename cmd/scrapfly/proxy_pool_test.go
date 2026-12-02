@@ -2,8 +2,10 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -19,6 +21,11 @@ import (
 
 // wireTarget is the URL the wire tests scrape; the API they call is a fake.
 const wireTarget = "https://web-scraping.dev/products"
+
+// wireScrapeResult is the fake API's answer to a scrape.
+const wireScrapeResult = `{"uuid":"00000000-0000-0000-0000-000000000000","config":{"url":"` + wireTarget + `"},` +
+	`"context":{"cost":{"total":1,"details":[]}},` +
+	`"result":{"success":true,"status":"DONE","status_code":200,"content":"<html></html>","content_type":"text/html","format":"text"}}`
 
 // unacceptedPools are pool names the API refuses with ERR::PROXY::POOL_NOT_FOUND.
 var unacceptedPools = []string{"basic", "unblocker", "unblocker_ultra", "auto"}
@@ -67,9 +74,7 @@ func newWireAPI(t *testing.T) (*httptest.Server, func() []wireRequest) {
 		case r.Method == http.MethodGet && r.URL.Path == "/scrape":
 			record(r.URL.Query().Get("proxy_pool"), r.URL.Query().Get("asp"))
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"uuid":"00000000-0000-0000-0000-000000000000","config":{"url":"` + wireTarget + `"},` +
-				`"context":{"cost":{"total":1,"details":[]}},` +
-				`"result":{"success":true,"status":"DONE","status_code":200,"content":"<html></html>","content_type":"text/html","format":"text"}}`))
+			_, _ = w.Write([]byte(wireScrapeResult))
 		case r.Method == http.MethodPost && r.URL.Path == "/scrape/batch":
 			var body struct {
 				Configs []map[string]string `json:"configs"`
@@ -113,6 +118,43 @@ func newWireAPI(t *testing.T) (*httptest.Server, func() []wireRequest) {
 		return got
 	}
 	return api, take
+}
+
+// scrapeAPI fakes the scrape endpoint: it returns the flags that reach it and
+// a reader of the requests it served since the last read, each with its body.
+func scrapeAPI(t *testing.T) (*rootFlags, func() []*http.Request) {
+	t.Helper()
+	var (
+		mu     sync.Mutex
+		served []*http.Request
+	)
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/scrape" {
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read the scrape body: %v", err)
+		}
+		request := r.Clone(context.Background())
+		request.Body = io.NopCloser(strings.NewReader(string(body)))
+		mu.Lock()
+		served = append(served, request)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(wireScrapeResult))
+	}))
+	t.Cleanup(api.Close)
+	take := func() []*http.Request {
+		mu.Lock()
+		defer mu.Unlock()
+		got := served
+		served = nil
+		return got
+	}
+	return &rootFlags{apiKey: "test-key", host: api.URL}, take
 }
 
 // poolFlagValue returns the value given to --proxy-pool in args, "" when none.
@@ -313,38 +355,10 @@ func TestMcpToolSchemasDeclareProxyPool(t *testing.T) {
 	}
 }
 
-// mcpScrapeAPI fakes GET /scrape for the MCP scrape tool and records the
-// query of every call.
-func mcpScrapeAPI(t *testing.T) (*httptest.Server, func() []wireRequest) {
-	t.Helper()
-	var (
-		mu   sync.Mutex
-		sent []wireRequest
-	)
-	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		sent = append(sent, wireRequest{r.URL.Query().Get("proxy_pool"), r.URL.Query().Get("asp")})
-		mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"uuid":"00000000-0000-0000-0000-000000000000","config":{"url":"` + wireTarget + `"},` +
-			`"context":{"cost":{"total":1,"details":[]}},` +
-			`"result":{"success":true,"status":"DONE","status_code":200,"content":"<html></html>","content_type":"text/html","format":"text"}}`))
-	}))
-	t.Cleanup(api.Close)
-	take := func() []wireRequest {
-		mu.Lock()
-		defer mu.Unlock()
-		got := sent
-		sent = nil
-		return got
-	}
-	return api, take
-}
-
 // The MCP scrape tool sends proxy_pool as given and unblocker/asp as asp,
 // through a live session so schema validation runs as it does for a client.
 func TestMcpScrapeToolSendsThePoolAsGiven(t *testing.T) {
-	api, take := mcpScrapeAPI(t)
+	api, take := newWireAPI(t)
 	session := mcpSession(t, &rootFlags{apiKey: "test-key", host: api.URL})
 
 	for _, tc := range []struct {
