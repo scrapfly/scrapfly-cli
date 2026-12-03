@@ -92,6 +92,21 @@
 
 ### Browser
 
+- `browser start --url URL` and `browser URL` open a plain session on the page
+  without `--unblock`, where 0.4.1 refused both (`--url requires --unblock`).
+  `browser URL` leaves the browser on the page once the CLI exits: its
+  `ws_url` carries `auto_close=false` and the session it prints (`--session`,
+  or a new id), so attach to it, and release it with
+  `browser close <session>` or let `--session-timeout` end it. When the page
+  fails to open, a session it made is released at once and one named with
+  `--session` is left as it was. Both declare the page as
+  `target_url` unless `--target-url` names another. `start` also opens
+  `--url` on a `--ws` session, which 0.4.1 ignored. `browser execute --url`
+  and `agent --url` still open their URL through `/unblock`.
+- `--unblock` without a URL is refused (`--unblock needs a URL`), since
+  `/unblock` opens the session on a page: 0.4.1 ignored the flag on `browser`
+  and `browser start` and minted a plain session. `browser execute` refuses it
+  with the same words.
 - `browser execute` takes two more actions: `cdp`, one raw protocol call on the
   page session, and `events`, the events that session buffered.
 

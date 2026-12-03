@@ -118,7 +118,7 @@ envelope.`,
 				}
 			case targetURL != "" || unblock:
 				if targetURL == "" {
-					return fmt.Errorf("--unblock requires --url")
+					return errUnblockNeedsURL("with --url")
 				}
 				if err := errSessionShapingFlagsIgnored(&launchArgs, "--url with --unblock"); err != nil {
 					return err

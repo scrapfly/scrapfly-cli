@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"crypto/rand"
 	"fmt"
 	"net/url"
 	"os"
@@ -26,20 +28,31 @@ func appendSolveCaptchaParam(wsURL string, solveCaptcha bool) string {
 	if !solveCaptcha {
 		return wsURL
 	}
+	return setWSURLParam(wsURL, "solve_captcha", "true")
+}
+
+// setWSURLParam sets one query param of a CDP WSS URL.
+func setWSURLParam(wsURL, name, value string) string {
 	u, err := url.Parse(wsURL)
 	if err != nil {
 		// Fall back to raw concat on parse failure — the Scrapfly URL always
-		// has a query string, so appending &solve_captcha=true is safe even
-		// when url.Parse misbehaves on an edge-case scheme.
+		// has a query string, so appending the param is safe even when
+		// url.Parse misbehaves on an edge-case scheme.
 		if strings.Contains(wsURL, "?") {
-			return wsURL + "&solve_captcha=true"
+			return wsURL + "&" + name + "=" + url.QueryEscape(value)
 		}
-		return wsURL + "?solve_captcha=true"
+		return wsURL + "?" + name + "=" + url.QueryEscape(value)
 	}
 	q := u.Query()
-	q.Set("solve_captcha", "true")
+	q.Set(name, value)
 	u.RawQuery = q.Encode()
 	return u.String()
+}
+
+// errUnblockNeedsURL refuses --unblock without a page: /unblock opens the
+// session on one.
+func errUnblockNeedsURL(how string) error {
+	return fmt.Errorf("--unblock needs a URL: /unblock opens the session on a page, give it %s", how)
 }
 
 func newBrowserCmd(flags *rootFlags) *cobra.Command {
@@ -55,6 +68,8 @@ func newBrowserCmd(flags *rootFlags) *cobra.Command {
 
 Usage:
   scrapfly browser                   Print a CDP WSS URL (session lazy-starts on connect)
+  scrapfly browser <url>             Open a session on <url> → ws_url + session; the browser
+                                     stays on the page until --session-timeout or browser close
   scrapfly browser <url> --unblock   POST /unblock → ws_url + session_id + run_id
   scrapfly browser <sub> ...         Subcommands for session/extension management
 
@@ -71,6 +86,9 @@ The WSS URL includes your API key as a query param — treat as a secret.`,
 		Example: `  # Mint a CDP URL (no target pre-navigated)
   scrapfly browser --resolution 1920x1080 --pretty
 
+  # Open a session on a page and attach to it afterwards
+  scrapfly browser https://web-scraping.dev/products --pretty
+
   # Unblock a URL and get an attach-ready session
   scrapfly browser https://web-scraping.dev --unblock --country us
 
@@ -82,8 +100,8 @@ The WSS URL includes your API key as a query param — treat as a secret.`,
 			if err != nil {
 				return err
 			}
-			// No URL → print a CDP WSS URL (ws-mode).
-			if len(args) == 0 {
+			// No --unblock → print a CDP WSS URL (ws-mode), opened on the URL when one is given.
+			if !unblock {
 				// --session is persistent on the command tree, not bound by
 				// bindBrowserLaunchFlags, so every call site has to copy it in
 				// itself (start, execute and agent already do). Without this
@@ -92,19 +110,71 @@ The WSS URL includes your API key as a query param — treat as a secret.`,
 				if sessionIDFlag != "" {
 					launchCfg.session = sessionIDFlag
 				}
+				startURL := ""
+				ownSession := false
+				if len(args) == 1 {
+					startURL = args[0]
+					// The browser outlives this process only under a session id, the one the caller attaches with.
+					if launchCfg.session == "" {
+						launchCfg.session = rand.Text()
+						ownSession = true
+					}
+					// Routing is decided once, when the session opens: declare the page it opens on, as /unblock does for its URL.
+					if launchCfg.targetURL == "" {
+						launchCfg.targetURL = startURL
+					}
+				}
 				wsURL := client.CloudBrowser(launchCfg.toConfig())
 				data := map[string]string{
-					"ws_url":  wsURL,
 					"session": launchCfg.session,
 				}
+				if startURL != "" {
+					// auto_close=false keeps the browser, and the tab left on the page, once this process disconnects.
+					wsURL = setWSURLParam(wsURL, "auto_close", "false")
+					ctx := cmd.Context()
+					if flags.timeout > 0 {
+						var cancel context.CancelFunc
+						ctx, cancel = context.WithTimeout(ctx, flags.timeout)
+						defer cancel()
+					}
+					// auto_close=false keeps a browser the dial allocated whatever fails next: release the session made here, never one
+					// the caller named, which may have been running before.
+					failed := func(step string, cause error) error {
+						if ownSession {
+							err := client.CloudBrowserSessionStop(launchCfg.session)
+							// 404: the dial allocated no browser.
+							if err == nil || strings.Contains(err.Error(), "status 404") {
+								return fmt.Errorf("%s: %w", step, cause)
+							}
+						}
+						return fmt.Errorf("%s: %w (session %s may still be running; release it with: scrapfly browser close %s)", step, cause, launchCfg.session, launchCfg.session)
+					}
+					cdpClient, err := cdp.Dial(ctx, wsURL)
+					if err != nil {
+						return failed("cdp dial", err)
+					}
+					// Closing the connection without Detach leaves the tab open on the page.
+					defer cdpClient.Close()
+					if _, err := cdp.AttachAt(ctx, cdpClient, startURL); err != nil {
+						return failed("cdp attach", err)
+					}
+					data["url"] = startURL
+					if runID := cdpClient.RunID(); runID != "" {
+						data["run_id"] = runID
+					}
+				}
+				data["ws_url"] = wsURL
 				// The salted password is what an operator types; surface it
 				// here so nobody has to derive it from the api key by hand.
 				if launchCfg.enableVNC && launchCfg.vncPassword != "" {
 					salt := client.CloudBrowserProjectSalt()
-					vncURL, vncPassword := vncConnectInfo(wsURL, salt, launchCfg.vncPassword, "")
+					vncURL, vncPassword := vncConnectInfo(wsURL, salt, launchCfg.vncPassword, data["run_id"])
 					data["project_salt"] = salt
 					data["vnc_url"] = vncURL
 					data["vnc_password"] = vncPassword
+				}
+				if startURL != "" {
+					fmt.Fprintf(os.Stderr, "session %s open on %s; release it with: scrapfly browser close %s\n", launchCfg.session, startURL, launchCfg.session)
 				}
 				if flags.pretty {
 					fmt.Fprintln(os.Stdout, wsURL)
@@ -116,9 +186,8 @@ The WSS URL includes your API key as a query param — treat as a secret.`,
 				}
 				return out.WriteSuccess(os.Stdout, false, "browser.ws", data)
 			}
-			// URL + no --unblock — guard the user.
-			if !unblock {
-				return fmt.Errorf("positional URL requires --unblock (Scrapfly /unblock endpoint). Omit the URL to just mint a CDP URL")
+			if len(args) == 0 {
+				return errUnblockNeedsURL("as the positional URL")
 			}
 			if err := errSessionShapingFlagsIgnored(&launchCfg, "--unblock"); err != nil {
 				return err
@@ -151,7 +220,7 @@ The WSS URL includes your API key as a query param — treat as a secret.`,
 	}
 
 	// Unblock-specific flags.
-	cmd.Flags().BoolVar(&unblock, "unblock", false, "call POST /unblock for the positional URL (required when a URL is given)")
+	cmd.Flags().BoolVar(&unblock, "unblock", false, "call POST /unblock for the positional URL (needs the URL)")
 	cmd.Flags().IntVar(&navigateTO, "navigate-timeout", 0, "unblock: navigation timeout seconds (max 300, default 60)")
 	// Shared browser config (same surface as CDP URL builder + /unblock request).
 	// --session-timeout from launch flags maps to unblock's browser_timeout.

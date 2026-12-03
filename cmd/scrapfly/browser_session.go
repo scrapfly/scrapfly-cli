@@ -34,10 +34,14 @@ invocations talk to this daemon so that tabs, cookies, and AXTree refs
 persist across CLI calls.
 
 Runs in the foreground; background it with & / systemd / tmux as you prefer.`,
-		Example: `  scrapfly browser --session demo start --url https://web-scraping.dev/login --unblock &`,
+		Example: `  scrapfly browser --session demo start --url https://web-scraping.dev/login &
+  scrapfly browser --session demo start --url https://web-scraping.dev/login --unblock &`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if sessionIDFlag == "" {
 				return fmt.Errorf("--session <id> is required")
+			}
+			if unblock && targetURL == "" {
+				return errUnblockNeedsURL("with --url")
 			}
 			// Record as the active session so subsequent CLI calls can
 			// omit --session. Cleared by stop (or on process exit below).
@@ -55,7 +59,7 @@ Runs in the foreground; background it with & / systemd / tmux as you prefer.`,
 			// or /unblock URL was minted elsewhere and the launch flags never
 			// reached the server.
 			builtFromFlags := false
-			startURL := ""
+			startURL := targetURL
 			// Resolve ws URL.
 			if wsURL == "" {
 				client, err := buildClient(flags)
@@ -63,7 +67,7 @@ Runs in the foreground; background it with & / systemd / tmux as you prefer.`,
 					return err
 				}
 				switch {
-				case targetURL != "" && unblock:
+				case unblock:
 					if err := errSessionShapingFlagsIgnored(&launchCfg, "--url with --unblock"); err != nil {
 						return err
 					}
@@ -72,13 +76,14 @@ Runs in the foreground; background it with & / systemd / tmux as you prefer.`,
 						return err
 					}
 					wsURL = appendSolveCaptchaParam(res.WSURL, launchCfg.solveCaptcha)
-					startURL = targetURL
-				case targetURL != "" && !unblock:
-					return fmt.Errorf("--url requires --unblock")
 				default:
 					// Copy sessionIDFlag into the launch config so Scrapfly
 					// pins the browser session identity.
 					launchCfg.session = sessionIDFlag
+					// Routing is decided once, when the session opens: declare the page --url opens, as /unblock does for its URL.
+					if launchCfg.targetURL == "" {
+						launchCfg.targetURL = targetURL
+					}
 					wsURL = client.CloudBrowser(launchCfg.toConfig())
 					builtFromFlags = true
 				}
@@ -123,9 +128,9 @@ Runs in the foreground; background it with & / systemd / tmux as you prefer.`,
 			})
 		},
 	}
-	cmd.Flags().StringVar(&targetURL, "url", "", "pre-navigate via /unblock (requires --unblock)")
+	cmd.Flags().StringVar(&targetURL, "url", "", "open the session on this page (through /unblock with --unblock)")
 	cmd.Flags().StringVar(&wsURL, "ws", "", "attach to a pre-minted WS URL instead of building one")
-	cmd.Flags().BoolVar(&unblock, "unblock", false, "use /unblock for --url (anti-bot bypass)")
+	cmd.Flags().BoolVar(&unblock, "unblock", false, "open --url through /unblock (anti-bot bypass); needs --url")
 	bindBrowserLaunchFlags(cmd, &launchCfg)
 	return cmd
 }

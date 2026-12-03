@@ -180,8 +180,7 @@ Playwright, Puppeteer, [browser-use](https://github.com/browser-use/browser-use)
 or drive directly through the built-in session daemon:
 
 ```bash
-scrapfly browser --session demo start &
-scrapfly browser navigate https://web-scraping.dev/login
+scrapfly browser --session demo start --url https://web-scraping.dev/login &
 scrapfly browser fill 'input[name=username]' user123
 scrapfly browser fill 'input[name=password]' password
 scrapfly browser click 'button[type=submit]'
