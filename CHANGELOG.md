@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.0
+## 1.0.0 (2026-12-04)
 
 ### Behavior change
 
@@ -9,7 +9,7 @@
   0.4.1 and do not run `scrapfly update` from it, since 0.4.1 installs any
   newer release. From this release on, the installer refuses the latest
   release on macOS 12 (pass `--version v0.4.1` to it), the npm package refuses to
-  install 0.5.0 or later there (`npm install scrapfly-cli@0.4.1`), and
+  install 1.0.0 or later there (`npm install scrapfly-cli@0.4.1`), and
   `scrapfly update` refuses a release whose binary needs a newer macOS than
   the Mac runs, keeping the binary it has. Building from source needs Go 1.27
   or later.
@@ -45,6 +45,13 @@
 - `crawl contents --url` without `--plain` prints the page's content under
   `contents.<url>`, one key per format; 0.4.1 failed with `crawler contents
   response missing required field "contents"`.
+- `scrape --js-scenario-file` without `--render-js` is refused
+  (`--js-scenario-file requires --render-js`), and so is a `scrape batch` JSONL
+  line with a `JSScenario` and without `RenderJS` or `--render-js`: 0.4.1 sent
+  the scrape without its scenario.
+- A `Content-Type` header given with `--header` is read in any case of its
+  name: `content-type: application/json` with `--data` sends the data as JSON,
+  where 0.4.1 encoded it as a form under a second header.
 
 ### Proxy pools
 
@@ -57,6 +64,14 @@
 - The MCP `scrape` and `crawl_run` tools take `proxy_pool`, sent as given.
 - `browser --proxy-pool` names the Cloud Browser pools: `datacenter`,
   `residential`, `tor` or `byop`.
+
+### Added
+
+- The `axtree` format, a compact outline of the page's accessibility tree:
+  `scrape --format axtree` (its `--format-option`s apply), and
+  `crawl --content-format axtree` with the crawl's contents read in it.
+- `--country` takes a list (`us,ca`), exclusions (`-us,-ca`) and weights
+  (`us:1,ca:2`), on `scrape`, `scrape batch` and the MCP `scrape` tool.
 
 ### API key kept out of errors
 
@@ -78,8 +93,17 @@
 ### Self-update
 
 - `scrapfly update` on Windows unzips the release archive; it read the `.zip`
-  as a tarball and failed. From 0.4.1 or older, install 0.5.0 once from the
+  as a tarball and failed. From 0.4.1 or older, install 1.0.0 once from the
   release's `scrapfly-windows-amd64.zip`; `scrapfly update` works from there.
+
+- `scrapfly update` extracts the new binary beside the installed one (the
+  real file when `scrapfly` is a symlink) and swaps it in by rename, keeping a
+  backup it restores when the swap fails; two updates run at once wait for
+  each other.
+- The shell and npm installers say on macOS whether the installed binary is
+  notarized, and no longer strip the quarantine attribute, which hid a signing
+  failure. Their hint for the agent skill is now
+  `npx skills add scrapfly/skills --skill scrapfly-cli`.
 
 ### Webhooks
 
