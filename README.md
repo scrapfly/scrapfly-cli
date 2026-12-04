@@ -27,7 +27,7 @@ agent is baked in.
   style loop against a cloud browser. Providers ship out of the box for
   Anthropic, OpenAI, Gemini, and any OpenAI-compatible endpoint (Ollama,
   vLLM). For any other tool-use loop, install the [`scrapfly-cli` agent
-  skill](https://github.com/scrapfly/skills/tree/main/skills/scrapfly-cli) — see
+  skill](https://github.com/scrapfly/skills/tree/main/plugin/skills/scrapfly-cli) — see
   [For LLM agents](#for-llm-agents) below.
 - **Full product surface**: Web Scraping, Screenshot, Extraction, Crawler,
   and the CDP-driven Browser, each with complete SDK-parity flags.
@@ -263,7 +263,7 @@ rotate` returns a new key and invalidates the old one for the whole vault.
 | Feedback                | `POST /dashboard/api/feedback` (on `scrapfly.io`) | `scrapfly feedback`                    |
 
 Every documented SDK field is exposed as a flag. See the
-[`scrapfly-cli` agent skill](https://github.com/scrapfly/skills/blob/main/skills/scrapfly-cli/SKILL.md)
+[`scrapfly-cli` agent skill](https://github.com/scrapfly/skills/blob/main/plugin/skills/scrapfly-cli/SKILL.md)
 for the complete map.
 
 ## For LLM agents
@@ -285,7 +285,7 @@ npx skills add scrapfly/skills --all
 That ships a compact guide covering the six usage paths, auth, the JSON
 envelope contract, and every CLI verb grouped by intent. Or point your own
 tool-use loop at the raw markdown:
-[`scrapfly/skills/skills/scrapfly-cli/SKILL.md`](https://github.com/scrapfly/skills/blob/main/skills/scrapfly-cli/SKILL.md).
+[`scrapfly/skills/plugin/skills/scrapfly-cli/SKILL.md`](https://github.com/scrapfly/skills/blob/main/plugin/skills/scrapfly-cli/SKILL.md).
 
 ## GitHub Actions
 
