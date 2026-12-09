@@ -67,6 +67,14 @@ jobs:
         run: go build -o /tmp/scrapfly ./cmd/scrapfly
 
 
+  # The dependency script run against a stub go and a stub curl: no network.
+  scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: bash scripts/upgrade-dependencies.test.sh
+
   # Both installers on a real Mac, against one signed and one unsigned release:
   # the notarization line they print is the only part of them Linux cannot run.
   installers-macos:
