@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.0 (2026-12-09)
+
+### Added
+
+- `--basic-auth` on `browser`, `browser start`, `browser execute` and `agent`: a session built from the launch flags is
+  opened with the API key in an `Authorization: Basic` header instead of the `api_key` query parameter, and the printed
+  `ws_url` carries no key. With `--ws`, the header is sent to a URL that carries no `api_key` (one that does is
+  refused). With `--unblock` (and `agent --url`) it is refused: `/unblock` returns a URL that carries its own key, as
+  does the session the agent's `unblock` tool opens mid-run.
+
+### Changed
+
+- Built on go-scrapfly v1.11.0, up from v1.10.0.
+
 ## 1.0.0 (2026-12-04)
 
 ### Behavior change
