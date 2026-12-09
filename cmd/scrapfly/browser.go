@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"strings"
@@ -82,7 +84,9 @@ Subcommands:
   extensions  Manage browser extensions (list|get|upload|delete)
   salt        Print the project salt prefixed to your VNC password
 
-The WSS URL includes your API key as a query param — treat as a secret.`,
+The WSS URL includes your API key as a query param — treat as a secret. With
+--basic-auth it carries no key: a client sends Authorization: Basic
+base64("<api key>:") on its WebSocket handshake.`,
 		Example: `  # Mint a CDP URL (no target pre-navigated)
   scrapfly browser --resolution 1920x1080 --pretty
 
@@ -124,7 +128,7 @@ The WSS URL includes your API key as a query param — treat as a secret.`,
 						launchCfg.targetURL = startURL
 					}
 				}
-				wsURL := client.CloudBrowser(launchCfg.toConfig())
+				wsURL, wsHeader := launchCfg.endpoint(client)
 				data := map[string]string{
 					"session": launchCfg.session,
 				}
@@ -149,7 +153,7 @@ The WSS URL includes your API key as a query param — treat as a secret.`,
 						}
 						return fmt.Errorf("%s: %w (session %s may still be running; release it with: scrapfly browser close %s)", step, cause, launchCfg.session, launchCfg.session)
 					}
-					cdpClient, err := cdp.Dial(ctx, wsURL)
+					cdpClient, err := cdp.Dial(ctx, wsURL, wsHeader)
 					if err != nil {
 						return failed("cdp dial", err)
 					}
@@ -190,6 +194,9 @@ The WSS URL includes your API key as a query param — treat as a secret.`,
 				return errUnblockNeedsURL("as the positional URL")
 			}
 			if err := errSessionShapingFlagsIgnored(&launchCfg, "--unblock"); err != nil {
+				return err
+			}
+			if err := errBasicAuthMinted(&launchCfg, "--unblock"); err != nil {
 				return err
 			}
 			res, err := client.CloudBrowserUnblock(scrapfly.UnblockConfig{
@@ -287,6 +294,7 @@ type browserLaunchFlags struct {
 	rtcUsername  string
 	rtcPassword  string
 	hitlNetworks []string
+	basicAuth    bool
 }
 
 func bindBrowserLaunchFlags(cmd *cobra.Command, f *browserLaunchFlags) {
@@ -326,6 +334,7 @@ func bindBrowserLaunchFlags(cmd *cobra.Command, f *browserLaunchFlags) {
 	cmd.Flags().StringVar(&f.rtcUsername, "rtc-username", "", "WebRTC signaling username (server default: scrapfly)")
 	cmd.Flags().StringVar(&f.rtcPassword, "rtc-password", "", "WebRTC signaling password")
 	cmd.Flags().StringSliceVar(&f.hitlNetworks, "hitl-allowed-network", nil, "IP or CIDR trusted to attach to VNC/WebRTC without credentials (repeatable). Replaces the password requirement rather than adding to it")
+	cmd.Flags().BoolVar(&f.basicAuth, "basic-auth", false, "send the API key in an Authorization: Basic header instead of the api_key query parameter of the CDP URL")
 }
 
 func (f *browserLaunchFlags) toConfig() *scrapfly.CloudBrowserConfig {
@@ -360,7 +369,42 @@ func (f *browserLaunchFlags) toConfig() *scrapfly.CloudBrowserConfig {
 		RTCPassword:  f.rtcPassword,
 
 		HITLAllowedNetworks: f.hitlNetworks,
+		BasicAuth:           f.basicAuth,
 	}
+}
+
+// endpoint returns the CDP URL of a session built from the flags and the headers of its handshake.
+func (f *browserLaunchFlags) endpoint(client *scrapfly.Client) (string, http.Header) {
+	config := f.toConfig()
+	return client.CloudBrowser(config), client.CloudBrowserHeader(config)
+}
+
+// attachHeader returns the handshake headers of a --ws URL: with --basic-auth, the Authorization: Basic header of
+// the configured key, refused when the URL already carries an api_key; otherwise none.
+func (f *browserLaunchFlags) attachHeader(flags *rootFlags, wsURL string) (http.Header, error) {
+	if !f.basicAuth {
+		return nil, nil
+	}
+	u, err := url.Parse(wsURL)
+	if err != nil {
+		return nil, fmt.Errorf("--ws: %w", err)
+	}
+	if u.Query().Has("api_key") {
+		return nil, errors.New("--basic-auth cannot go with a --ws URL that carries an api_key: drop the api_key from the URL, or drop --basic-auth")
+	}
+	client, err := buildClient(flags)
+	if err != nil {
+		return nil, err
+	}
+	return client.CloudBrowserHeader(&scrapfly.CloudBrowserConfig{BasicAuth: true}), nil
+}
+
+// errBasicAuthMinted refuses --basic-auth on a session /unblock mints: its URL carries its own key.
+func errBasicAuthMinted(f *browserLaunchFlags, how string) error {
+	if !f.basicAuth {
+		return nil
+	}
+	return fmt.Errorf("%s cannot carry --basic-auth: /unblock returns a URL that carries its own key. Drop --basic-auth", how)
 }
 
 // vncConnectInfo renders what a native VNC client needs to attach on the TCP

@@ -24,6 +24,7 @@ type Browser struct {
 	mu         sync.Mutex
 	calls      []string
 	requests   []string
+	upgrades   []http.Header
 }
 
 // Serve starts the browser and returns its WebSocket URL.
@@ -40,6 +41,9 @@ func (f *Browser) Serve(t testing.TB) string {
 			_, _ = w.Write([]byte("{}"))
 			return
 		}
+		f.mu.Lock()
+		f.upgrades = append(f.upgrades, r.Header.Clone())
+		f.mu.Unlock()
 		if f.RunID != "" {
 			w.Header().Set("X-Browser-Run-Id", f.RunID)
 		}
@@ -106,6 +110,13 @@ func (f *Browser) Requests() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]string{}, f.requests...)
+}
+
+// Upgrades are the headers of the WebSocket upgrades received, in order.
+func (f *Browser) Upgrades() []http.Header {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]http.Header{}, f.upgrades...)
 }
 
 // Navigations are the Page.navigate calls received, each with its URL and session.

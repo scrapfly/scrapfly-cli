@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
@@ -131,7 +132,7 @@ func stripVaultKey(wsURL string) string {
 // budget is the caller's --timeout rather than a private constant: an operator
 // hitting a cold pool can raise it. Zero or negative bounds the dial by ctx
 // alone.
-func Serve(ctx context.Context, sessionID, wsURL, startURL string, dialBudget time.Duration, onReady func(sock, runID string)) error {
+func Serve(ctx context.Context, sessionID, wsURL string, header http.Header, startURL string, dialBudget time.Duration, onReady func(sock, runID string)) error {
 	sockPath, metaPath, err := PathsFor(sessionID)
 	if err != nil {
 		return err
@@ -168,7 +169,7 @@ func Serve(ctx context.Context, sessionID, wsURL, startURL string, dialBudget ti
 		dialCtx, cancelDial = context.WithTimeout(ctx, dialBudget)
 		defer cancelDial()
 	}
-	client, err := cdp.Dial(dialCtx, wsURL)
+	client, err := cdp.Dial(dialCtx, wsURL, header)
 	if err != nil {
 		return fmt.Errorf("cdp dial: %w", err)
 	}

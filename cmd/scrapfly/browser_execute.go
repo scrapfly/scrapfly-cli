@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -105,22 +106,32 @@ envelope.`,
 			defer cancel()
 
 			// Resolve CDP endpoint. Only build the SDK client when we actually
-			// need it (unblock or CDP URL generation).
+			// need it (unblock, CDP URL generation, or the --basic-auth header).
 			var (
 				sessionID string
 				runID     string
+				wsHeader  http.Header
 			)
 			switch {
 			case wsURL != "":
-				// caller-supplied URL — no pre-navigation, no SDK needed.
+				// caller-supplied URL — no pre-navigation; the SDK client is built
+				// only for the Authorization header of --basic-auth.
 				if err := errSessionShapingFlagsIgnored(&launchArgs, "--ws"); err != nil {
 					return err
 				}
+				header, err := launchArgs.attachHeader(flags, wsURL)
+				if err != nil {
+					return err
+				}
+				wsHeader = header
 			case targetURL != "" || unblock:
 				if targetURL == "" {
 					return errUnblockNeedsURL("with --url")
 				}
 				if err := errSessionShapingFlagsIgnored(&launchArgs, "--url with --unblock"); err != nil {
+					return err
+				}
+				if err := errBasicAuthMinted(&launchArgs, "--url with --unblock"); err != nil {
 					return err
 				}
 				client, err := buildClient(flags)
@@ -139,10 +150,10 @@ envelope.`,
 				if err != nil {
 					return err
 				}
-				wsURL = client.CloudBrowser(launchArgs.toConfig())
+				wsURL, wsHeader = launchArgs.endpoint(client)
 			}
 
-			cdpClient, err := cdp.Dial(ctx, wsURL)
+			cdpClient, err := cdp.Dial(ctx, wsURL, wsHeader)
 			if err != nil {
 				return err
 			}

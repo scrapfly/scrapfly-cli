@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -148,9 +149,10 @@ func newDialError(wsURL string, err error) error {
 }
 
 // Dial connects to a CDP WebSocket URL (typically wss://browser.scrapfly.io/
-// ?api_key=...). Pass a derived ctx for dial cancellation.
-func Dial(ctx context.Context, wsURL string) (*Client, error) {
-	conn, resp, err := websocket.Dial(ctx, wsURL, nil)
+// ?api_key=...), sending header on the handshake (nil sends none). Pass a
+// derived ctx for dial cancellation.
+func Dial(ctx context.Context, wsURL string, header http.Header) (*Client, error) {
+	conn, resp, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{HTTPHeader: header})
 	if err != nil {
 		return nil, newDialError(wsURL, err)
 	}

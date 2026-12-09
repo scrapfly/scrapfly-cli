@@ -17,7 +17,7 @@ func TestServeOpensTheStartURLBeforeItIsReady(t *testing.T) {
 	ready := make(chan []string, 1)
 	done := make(chan error, 1)
 	go func() {
-		done <- Serve(ctx, "unblock-test", browser.Serve(t), "https://web-scraping.dev/products", 5*time.Second, func(string, string) {
+		done <- Serve(ctx, "unblock-test", browser.Serve(t), nil, "https://web-scraping.dev/products", 5*time.Second, func(string, string) {
 			ready <- browser.Navigations()
 		})
 	}()

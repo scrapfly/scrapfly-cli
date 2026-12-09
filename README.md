@@ -203,6 +203,16 @@ ANTHROPIC_API_KEY=... scrapfly agent "Find the first product name and price" \
 Providers: Anthropic (default), OpenAI, Google Gemini, and any
 OpenAI-compatible endpoint (Ollama, vLLM, …).
 
+The CDP URL carries your API key in its `api_key` query parameter. With
+`--basic-auth`, a session the CLI builds from its launch flags (`browser`,
+`browser start`, `browser execute`, `agent`) sends the key in an
+`Authorization: Basic` header instead, and the printed `ws_url` carries no key:
+a client you hand it to sends `Authorization: Basic base64("<api key>:")` on its
+WebSocket handshake, as `--ws` with `--basic-auth` does. A `--ws` URL that
+carries an `api_key` is refused with `--basic-auth`, and so are `--unblock` and
+`agent --url`, whose `/unblock` URL carries its own key (as does a session the
+agent's `unblock` tool opens mid-run).
+
 ## Credential vault
 
 `scrapfly vault` manages the credentials the Cloud Browser injects over CDP on

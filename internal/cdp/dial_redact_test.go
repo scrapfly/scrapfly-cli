@@ -13,7 +13,7 @@ func TestDialErrorHoldsNoCredential(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	_, err := Dial(ctx, "ws://127.0.0.1:1/?api_key=scp-live-dialsecret&vault_key=vault%2fsecret&rtc_password=rtc%20secret&os=linux")
+	_, err := Dial(ctx, "ws://127.0.0.1:1/?api_key=scp-live-dialsecret&vault_key=vault%2fsecret&rtc_password=rtc%20secret&os=linux", nil)
 	if err == nil {
 		t.Fatal("a dial to a closed port succeeded")
 	}

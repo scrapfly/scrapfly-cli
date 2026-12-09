@@ -14,7 +14,7 @@ func TestAttachAtOpensTheUnblockedURLOnTheAttachedPage(t *testing.T) {
 	defer cancel()
 
 	unblocked := &cdptest.Browser{}
-	c, err := cdp.Dial(ctx, unblocked.Serve(t))
+	c, err := cdp.Dial(ctx, unblocked.Serve(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +31,7 @@ func TestAttachAtOpensTheUnblockedURLOnTheAttachedPage(t *testing.T) {
 	}
 
 	plain := &cdptest.Browser{}
-	c2, err := cdp.Dial(ctx, plain.Serve(t))
+	c2, err := cdp.Dial(ctx, plain.Serve(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

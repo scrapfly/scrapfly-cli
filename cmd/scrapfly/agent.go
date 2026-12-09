@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 
@@ -51,7 +52,7 @@ func (r *agentRuntime) reconnect(wsURL, url string) error {
 	if r.cdpClient != nil {
 		_ = r.cdpClient.Close()
 	}
-	nc, err := cdp.Dial(r.ctx, wsURL)
+	nc, err := cdp.Dial(r.ctx, wsURL, nil)
 	if err != nil {
 		return fmt.Errorf("reconnect dial: %w", err)
 	}
@@ -194,14 +195,23 @@ traces go to stderr when --verbose is set.`,
 			}
 
 			// Resolve initial CDP endpoint.
+			var wsHeader http.Header
 			if wsURL != "" {
 				if err := errSessionShapingFlagsIgnored(&launchArgs, "--ws"); err != nil {
 					return err
 				}
+				header, err := launchArgs.attachHeader(flags, wsURL)
+				if err != nil {
+					return err
+				}
+				wsHeader = header
 			}
 			if wsURL == "" {
 				if targetURL != "" {
 					if err := errSessionShapingFlagsIgnored(&launchArgs, "--url"); err != nil {
+						return err
+					}
+					if err := errBasicAuthMinted(&launchArgs, "--url"); err != nil {
 						return err
 					}
 					res, err := sfClient.CloudBrowserUnblock(scrapfly.UnblockConfig{URL: targetURL})
@@ -210,11 +220,11 @@ traces go to stderr when --verbose is set.`,
 					}
 					wsURL = appendSolveCaptchaParam(res.WSURL, launchArgs.solveCaptcha)
 				} else {
-					wsURL = sfClient.CloudBrowser(launchArgs.toConfig())
+					wsURL, wsHeader = launchArgs.endpoint(sfClient)
 				}
 			}
 
-			cdpClient, err := cdp.Dial(ctx, wsURL)
+			cdpClient, err := cdp.Dial(ctx, wsURL, wsHeader)
 			if err != nil {
 				return err
 			}

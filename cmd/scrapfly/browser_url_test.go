@@ -19,6 +19,9 @@ import (
 
 const browserTestPage = "https://web-scraping.dev/products"
 
+// browserTestAuthorization is the Authorization header of browserTestFlags' key with --basic-auth: Basic base64("test-key:").
+const browserTestAuthorization = "Basic dGVzdC1rZXk6"
+
 // browserTestFlags point the CLI at a fake browser and at an API that fails the test when reached, with a home of its own (short enough for
 // a unix socket on macOS) and no session left by another test.
 func browserTestFlags(t *testing.T, browser *cdptest.Browser) *rootFlags {
@@ -63,10 +66,14 @@ func TestABrowserURLWithoutUnblockOpensASessionOnThePageAndLeavesItOpen(t *testi
 		args   []string
 		target string
 		vncURL string
+		// the handshake's Authorization header and the api_key of the dialed and printed URLs
+		authorization string
+		key           string
 	}{
-		{"the page declared as the session's target", []string{browserTestPage}, browserTestPage, ""},
-		{"a --target-url kept", []string{browserTestPage, "--target-url", named}, named, ""},
-		{"with VNC", []string{browserTestPage, "--enable-vnc", "--vnc-password", "secret"}, browserTestPage, "vnc://run-1@127.0.0.1:5901"},
+		{"the page declared as the session's target", []string{browserTestPage}, browserTestPage, "", "", "test-key"},
+		{"a --target-url kept", []string{browserTestPage, "--target-url", named}, named, "", "", "test-key"},
+		{"with VNC", []string{browserTestPage, "--enable-vnc", "--vnc-password", "secret"}, browserTestPage, "vnc://run-1@127.0.0.1:5901", "", "test-key"},
+		{"with --basic-auth", []string{browserTestPage, "--basic-auth"}, browserTestPage, "", browserTestAuthorization, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -108,6 +115,12 @@ func TestABrowserURLWithoutUnblockOpensASessionOnThePageAndLeavesItOpen(t *testi
 			}
 			if env.Data["url"] != browserTestPage || env.Data["run_id"] != "run-1" {
 				t.Errorf("url = %q, run_id = %q, want %q and the run id the upgrade named", env.Data["url"], env.Data["run_id"], browserTestPage)
+			}
+			if upgrades := browser.Upgrades(); len(upgrades) != 1 || upgrades[0].Get("Authorization") != tc.authorization {
+				t.Errorf("upgrades = %v, want one with Authorization %q", upgrades, tc.authorization)
+			}
+			if dialed := upgradeQuery(t, browser).Get("api_key"); dialed != tc.key || query.Get("api_key") != tc.key {
+				t.Errorf("dialed api_key %q, ws_url %q: want api_key %q on both", dialed, env.Data["ws_url"], tc.key)
 			}
 			if env.Data["vnc_url"] != tc.vncURL {
 				t.Errorf("vnc_url = %q, want %q", env.Data["vnc_url"], tc.vncURL)
@@ -163,14 +176,23 @@ func TestBrowserStartWithAURLAndNoUnblockOpensThePage(t *testing.T) {
 		args func(browserURL string) []string
 		// the target_url the dial declares: the page when start mints the URL, none on a --ws URL minted elsewhere
 		target string
+		// the handshake's Authorization header and the dialed URL's api_key
+		authorization string
+		key           string
 	}{
-		{"minted from the launch flags", func(string) []string { return []string{"--session", "start-url", "start", "--url", browserTestPage} }, browserTestPage},
+		{"minted from the launch flags", func(string) []string { return []string{"--session", "start-url", "start", "--url", browserTestPage} }, browserTestPage, "", "test-key"},
 		{"minted with a --target-url of its own", func(string) []string {
 			return []string{"--session", "start-target", "start", "--url", browserTestPage, "--target-url", "https://web-scraping.dev/"}
-		}, "https://web-scraping.dev/"},
+		}, "https://web-scraping.dev/", "", "test-key"},
+		{"minted with --basic-auth", func(string) []string {
+			return []string{"--session", "start-basic", "start", "--url", browserTestPage, "--basic-auth"}
+		}, browserTestPage, browserTestAuthorization, ""},
 		{"attached with --ws", func(ws string) []string {
 			return []string{"--session", "start-ws", "start", "--ws", ws, "--url", browserTestPage}
-		}, ""},
+		}, "", "", ""},
+		{"attached with --ws and --basic-auth", func(ws string) []string {
+			return []string{"--session", "start-ws-basic", "start", "--ws", ws, "--url", browserTestPage, "--basic-auth"}
+		}, "", browserTestAuthorization, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -216,6 +238,12 @@ func TestBrowserStartWithAURLAndNoUnblockOpensThePage(t *testing.T) {
 			}
 			if target := upgradeQuery(t, browser).Get("target_url"); target != tc.target {
 				t.Errorf("dialed with target_url %q, want %q", target, tc.target)
+			}
+			if key := upgradeQuery(t, browser).Get("api_key"); key != tc.key {
+				t.Errorf("dialed with api_key %q, want %q", key, tc.key)
+			}
+			if upgrades := browser.Upgrades(); len(upgrades) != 1 || upgrades[0].Get("Authorization") != tc.authorization {
+				t.Errorf("upgrades = %v, want one with Authorization %q", upgrades, tc.authorization)
 			}
 		})
 	}

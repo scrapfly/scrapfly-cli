@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -49,10 +50,16 @@ Runs in the foreground; background it with & / systemd / tmux as you prefer.`,
 				fmt.Fprintf(os.Stderr, "[session %s] warning: could not record active session: %v\n", sessionIDFlag, err)
 			}
 			defer sessiond.ClearCurrent(sessionIDFlag)
+			var wsHeader http.Header
 			if wsURL != "" {
 				if err := errSessionShapingFlagsIgnored(&launchCfg, "--ws"); err != nil {
 					return err
 				}
+				header, err := launchCfg.attachHeader(flags, wsURL)
+				if err != nil {
+					return err
+				}
+				wsHeader = header
 			}
 			// Only a URL built from launchCfg carries the VNC/RTC params, so
 			// only that branch may advertise a VNC channel afterwards. A --ws
@@ -71,6 +78,9 @@ Runs in the foreground; background it with & / systemd / tmux as you prefer.`,
 					if err := errSessionShapingFlagsIgnored(&launchCfg, "--url with --unblock"); err != nil {
 						return err
 					}
+					if err := errBasicAuthMinted(&launchCfg, "--url with --unblock"); err != nil {
+						return err
+					}
 					res, err := client.CloudBrowserUnblock(scrapfly.UnblockConfig{URL: targetURL, Country: launchCfg.country})
 					if err != nil {
 						return err
@@ -84,7 +94,7 @@ Runs in the foreground; background it with & / systemd / tmux as you prefer.`,
 					if launchCfg.targetURL == "" {
 						launchCfg.targetURL = targetURL
 					}
-					wsURL = client.CloudBrowser(launchCfg.toConfig())
+					wsURL, wsHeader = launchCfg.endpoint(client)
 					builtFromFlags = true
 				}
 			}
@@ -105,11 +115,11 @@ Runs in the foreground; background it with & / systemd / tmux as you prefer.`,
 				vncSalt = projectSaltFor(flags, wsURL)
 			}
 
-			// The URL carries the api key and, now, the vault key and the VNC /
-			// RTC passwords. Keep them out of terminal scrollback and CI logs —
+			// The URL carries the api key (unless --basic-auth) and, now, the vault
+			// key and the VNC / RTC passwords. Keep them out of terminal scrollback and CI logs —
 			// `browser status` still reports the full URL on request.
 			fmt.Fprintf(os.Stderr, "[session %s] connecting %s\n", sessionIDFlag, redactWSURL(wsURL))
-			return sessiond.Serve(ctx, sessionIDFlag, wsURL, startURL, flags.timeout, func(sock, runID string) {
+			return sessiond.Serve(ctx, sessionIDFlag, wsURL, wsHeader, startURL, flags.timeout, func(sock, runID string) {
 				fmt.Fprintf(os.Stderr, "[session %s] ready; socket=%s\n", sessionIDFlag, sock)
 				// An operator needs both halves and can derive neither: the run
 				// id exists only after allocation, and the password a native
