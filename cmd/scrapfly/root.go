@@ -22,6 +22,7 @@ type rootFlags struct {
 	apiKey      string
 	host        string
 	browserHost string
+	redact      bool
 	insecure    bool
 	timeout     time.Duration
 	pretty      bool
@@ -154,7 +155,7 @@ Examples:
 
 	root.PersistentFlags().StringVar(&flags.apiKey, "api-key", "", "Scrapfly API key (overrides SCRAPFLY_API_KEY)")
 	root.PersistentFlags().StringVar(&flags.host, "host", "", "API host (overrides SCRAPFLY_API_HOST, default https://api.scrapfly.io)")
-	root.PersistentFlags().StringVar(&flags.browserHost, "browser-host", "", "Browser host (overrides SCRAPFLY_BROWSER_HOST, default https://browser.scrapfly.io)")
+	root.PersistentFlags().StringVar(&flags.browserHost, "browser-host", "", "Browser host (overrides SCRAPFLY_BROWSER_HOST, required for Cloud Browser requests with a custom API host)")
 	root.PersistentFlags().BoolVar(&flags.insecure, "insecure", false, "skip TLS verification (dev stacks only)")
 	root.PersistentFlags().DurationVar(&flags.timeout, "timeout", 150*time.Second, "per-request timeout")
 	root.PersistentFlags().BoolVar(&flags.pretty, "pretty", false, "human-readable output instead of JSON")

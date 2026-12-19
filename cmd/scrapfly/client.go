@@ -17,7 +17,7 @@ import (
 
 var errMissingAPIKey = errors.New("missing API key: set SCRAPFLY_API_KEY or pass --api-key")
 
-func buildClient(flags *rootFlags) (*scrapfly.Client, error) {
+func resolveClientConfig(flags *rootFlags, needHost bool) (configFile, error) {
 	key := flags.apiKey
 	if key == "" {
 		key = os.Getenv("SCRAPFLY_API_KEY")
@@ -26,16 +26,29 @@ func buildClient(flags *rootFlags) (*scrapfly.Client, error) {
 	if host == "" {
 		host = os.Getenv("SCRAPFLY_API_HOST")
 	}
-	if key == "" || host == "" {
-		if cfg, err := loadConfig(); err == nil {
-			if key == "" {
-				key = cfg.APIKey
-			}
-			if host == "" {
-				host = cfg.Host
-			}
+	cfg := configFile{APIKey: key, Host: host}
+	if key == "" || (needHost && host == "") {
+		stored, err := loadConfig()
+		if err != nil {
+			return cfg, err
+		}
+		if key == "" {
+			cfg.APIKey = stored.APIKey
+		}
+		if host == "" {
+			cfg.Host = stored.Host
 		}
 	}
+	return cfg, nil
+}
+
+func buildClient(flags *rootFlags) (*scrapfly.Client, error) {
+	cfg, _ := resolveClientConfig(flags, true)
+	return cfg.client(flags)
+}
+
+func (cfg configFile) client(flags *rootFlags) (*scrapfly.Client, error) {
+	key, host := cfg.APIKey, cfg.Host
 	if key == "" {
 		return nil, errMissingAPIKey
 	}
@@ -46,7 +59,7 @@ func buildClient(flags *rootFlags) (*scrapfly.Client, error) {
 	)
 	if host != "" || flags.insecure {
 		if host == "" {
-			host = "https://api.scrapfly.io"
+			host = defaultAPIHost
 		}
 		client, err = scrapfly.NewWithHost(key, host, !flags.insecure)
 	} else {
@@ -71,15 +84,17 @@ func buildClient(flags *rootFlags) (*scrapfly.Client, error) {
 	}
 	client.SetHTTPClient(httpClient)
 
-	cbHost := flags.browserHost
-	if cbHost == "" {
-		cbHost = os.Getenv("SCRAPFLY_BROWSER_HOST")
+	return client, nil
+}
+
+func buildBrowserClient(flags *rootFlags) (*scrapfly.Client, error) {
+	cfg, cbHost, err := resolveBrowserConfig(flags)
+	if err != nil {
+		return nil, err
 	}
-	if cbHost == "" {
-		if cfg, err := loadConfig(); err == nil && cfg != nil {
-			// Future: add cloud_browser_host to configFile if needed.
-			_ = cfg
-		}
+	client, err := cfg.client(flags)
+	if err != nil {
+		return nil, err
 	}
 	if cbHost != "" {
 		client.SetCloudBrowserHost(cbHost)

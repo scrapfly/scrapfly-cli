@@ -100,7 +100,7 @@ base64("<api key>:") on its WebSocket handshake.`,
   scrapfly browser https://web-scraping.dev --unblock --session sess_abc123`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := buildClient(flags)
+			client, err := buildBrowserClient(flags)
 			if err != nil {
 				return err
 			}
@@ -444,12 +444,21 @@ func redactWSURL(wsURL string) string {
 		return "<unparseable ws url>"
 	}
 	q := u.Query()
-	for _, p := range wsURLSecretParams {
-		if q.Get(p) != "" {
-			q.Set(p, "REDACTED")
+	for _, param := range wsURLSecretParams {
+		for i, value := range q[param] {
+			if value != "" {
+				q[param][i] = "REDACTED"
+			}
 		}
 	}
 	u.RawQuery = q.Encode()
+	if u.User != nil {
+		if _, hasPassword := u.User.Password(); hasPassword {
+			u.User = url.UserPassword("REDACTED", "REDACTED")
+		} else {
+			u.User = url.User("REDACTED")
+		}
+	}
 	return u.String()
 }
 
@@ -543,7 +552,7 @@ func newBrowserListCmd(flags *rootFlags) *cobra.Command {
 		Short:   "List active Browser sessions",
 		Example: `  scrapfly browser list --pretty`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := buildClient(flags)
+			client, err := buildBrowserClient(flags)
 			if err != nil {
 				return err
 			}
@@ -584,6 +593,11 @@ If <session-id> is omitted, resolves via --session / SCRAPFLY_SESSION /
 				sid = resolved
 			}
 
+			client, err := buildBrowserClient(flags)
+			if err != nil {
+				return err
+			}
+
 			// Record whether the CLI ever knew about this session locally —
 			// used to turn a remote 404 into "no such session" vs.
 			// "already stopped".
@@ -605,10 +619,6 @@ If <session-id> is omitted, resolves via --session / SCRAPFLY_SESSION /
 			// 2. Release the remote browser. 404 means "already gone" —
 			// success if we previously knew this session, otherwise the id
 			// was just wrong.
-			client, err := buildClient(flags)
-			if err != nil {
-				return err
-			}
 			remoteStatus := "stopped"
 			if err := client.CloudBrowserSessionStop(sid); err != nil {
 				switch {
@@ -640,7 +650,7 @@ func newBrowserPlaybackCmd(flags *rootFlags) *cobra.Command {
 		Short: "Fetch playback metadata for a debug run",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := buildClient(flags)
+			client, err := buildBrowserClient(flags)
 			if err != nil {
 				return err
 			}
@@ -659,7 +669,7 @@ func newBrowserVideoCmd(flags *rootFlags) *cobra.Command {
 		Short: "Download the session recording (webm); requires -o or -O",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := buildClient(flags)
+			client, err := buildBrowserClient(flags)
 			if err != nil {
 				return err
 			}
@@ -693,7 +703,7 @@ func newBrowserExtensionsCmd(flags *rootFlags) *cobra.Command {
 		Use:   "list",
 		Short: "List all extensions on the account",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := buildClient(flags)
+			client, err := buildBrowserClient(flags)
 			if err != nil {
 				return err
 			}
@@ -709,7 +719,7 @@ func newBrowserExtensionsCmd(flags *rootFlags) *cobra.Command {
 		Short: "Show details for an extension",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := buildClient(flags)
+			client, err := buildBrowserClient(flags)
 			if err != nil {
 				return err
 			}
@@ -726,7 +736,7 @@ func newBrowserExtensionsCmd(flags *rootFlags) *cobra.Command {
 		Example: `  scrapfly browser extensions upload ./ublock.zip`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := buildClient(flags)
+			client, err := buildBrowserClient(flags)
 			if err != nil {
 				return err
 			}
@@ -742,7 +752,7 @@ func newBrowserExtensionsCmd(flags *rootFlags) *cobra.Command {
 		Short: "Delete an extension",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := buildClient(flags)
+			client, err := buildBrowserClient(flags)
 			if err != nil {
 				return err
 			}

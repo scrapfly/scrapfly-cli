@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `--redact` on `browser execute` and `browser status`, and the `SCRAPFLY_REDACT` environment variable: the `ws_url` they print has the credential parameters of its query masked. Without either, both outputs are unchanged.
+
+### Changed
+
+- With a custom API host, set the Cloud Browser host with `--browser-host` or
+`SCRAPFLY_BROWSER_HOST`. The flag takes precedence.
+
 ## 1.1.0 (2026-12-09)
 
 ### Added

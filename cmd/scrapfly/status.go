@@ -20,6 +20,8 @@ type statusPayload struct {
 	MaxConcur  int    `json:"concurrent_limit,omitempty"`
 }
 
+const defaultAPIHost = "https://api.scrapfly.io"
+
 func resolveHost(flags *rootFlags) string {
 	if flags.host != "" {
 		return flags.host
@@ -30,7 +32,7 @@ func resolveHost(flags *rootFlags) string {
 	if cfg, _ := loadConfig(); cfg != nil && cfg.Host != "" {
 		return cfg.Host
 	}
-	return "https://api.scrapfly.io"
+	return defaultAPIHost
 }
 
 func runStatus(flags *rootFlags) error {

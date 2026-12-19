@@ -44,12 +44,6 @@ Runs in the foreground; background it with & / systemd / tmux as you prefer.`,
 			if unblock && targetURL == "" {
 				return errUnblockNeedsURL("with --url")
 			}
-			// Record as the active session so subsequent CLI calls can
-			// omit --session. Cleared by stop (or on process exit below).
-			if err := sessiond.SetCurrent(sessionIDFlag); err != nil {
-				fmt.Fprintf(os.Stderr, "[session %s] warning: could not record active session: %v\n", sessionIDFlag, err)
-			}
-			defer sessiond.ClearCurrent(sessionIDFlag)
 			var wsHeader http.Header
 			if wsURL != "" {
 				if err := errSessionShapingFlagsIgnored(&launchCfg, "--ws"); err != nil {
@@ -69,7 +63,7 @@ Runs in the foreground; background it with & / systemd / tmux as you prefer.`,
 			startURL := targetURL
 			// Resolve ws URL.
 			if wsURL == "" {
-				client, err := buildClient(flags)
+				client, err := buildBrowserClient(flags)
 				if err != nil {
 					return err
 				}
@@ -119,7 +113,19 @@ Runs in the foreground; background it with & / systemd / tmux as you prefer.`,
 			// key and the VNC / RTC passwords. Keep them out of terminal scrollback and CI logs —
 			// `browser status` still reports the full URL on request.
 			fmt.Fprintf(os.Stderr, "[session %s] connecting %s\n", sessionIDFlag, redactWSURL(wsURL))
-			return sessiond.Serve(ctx, sessionIDFlag, wsURL, wsHeader, startURL, flags.timeout, func(sock, runID string) {
+			sid := sessionIDFlag
+			published := false
+			defer func() {
+				if published {
+					_ = sessiond.ClearCurrent(sid)
+				}
+			}()
+			return sessiond.Serve(ctx, sid, wsURL, wsHeader, startURL, flags.timeout, func(sock, runID string) {
+				if err := sessiond.SetCurrent(sid); err != nil {
+					fmt.Fprintf(os.Stderr, "[session %s] warning: could not record active session: %v\n", sid, err)
+				} else {
+					published = true
+				}
 				fmt.Fprintf(os.Stderr, "[session %s] ready; socket=%s\n", sessionIDFlag, sock)
 				// An operator needs both halves and can derive neither: the run
 				// id exists only after allocation, and the password a native
@@ -169,7 +175,7 @@ func newBrowserStopCmd(flags *rootFlags) *cobra.Command {
 }
 
 func newBrowserStatusCmd(flags *rootFlags) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "status",
 		Short: "Show running-session info (pid, ws_url, started_at)",
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -183,7 +189,7 @@ func newBrowserStatusCmd(flags *rootFlags) *cobra.Command {
 			}
 			status := map[string]any{
 				"session_id": meta.SessionID,
-				"ws_url":     meta.WSURL,
+				"ws_url":     printedWSURL(flags, meta.WSURL),
 				"pid":        meta.PID,
 				"started_at": meta.StartedAt,
 				"alive":      true,
@@ -196,6 +202,8 @@ func newBrowserStatusCmd(flags *rootFlags) *cobra.Command {
 			return out.WriteSuccess(os.Stdout, flags.pretty, "browser.status", status)
 		},
 	}
+	bindRedactFlag(cmd, flags)
+	return cmd
 }
 
 // isRefLocatorStr mirrors cdp.isRefLocator (not exported). True when the

@@ -32,6 +32,7 @@ func browserTestFlags(t *testing.T, browser *cdptest.Browser) *rootFlags {
 	}
 	t.Cleanup(func() { os.RemoveAll(home) })
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("SCRAPFLY_SESSION", "")
 	sessionIDFlag = ""
 	t.Cleanup(func() { sessionIDFlag = "" })
@@ -227,10 +228,16 @@ func TestBrowserStartWithAURLAndNoUnblockOpensThePage(t *testing.T) {
 			if !ready {
 				t.Fatalf("start ended before it was ready: %v", <-done)
 			}
+			if current := sessiond.ReadCurrent(); current != args[1] {
+				t.Errorf("active session = %q, want %q", current, args[1])
+			}
 			got := browser.Navigations()
 			_, _ = sessiond.Send(args[1], sessiond.Request{Action: "shutdown"})
 			if err := <-done; err != nil {
 				t.Errorf("start: %v", err)
+			}
+			if current := sessiond.ReadCurrent(); current != "" {
+				t.Errorf("active session after shutdown = %q", current)
 			}
 
 			if len(got) != 1 || got[0] != "Page.navigate "+browserTestPage+" on S1" {

@@ -189,7 +189,7 @@ traces go to stderr when --verbose is set.`,
 
 			// SDK client is always needed — the "unblock" tool may be called
 			// mid-run to reconnect behind anti-bot bypass.
-			sfClient, err := buildClient(flags)
+			sfClient, err := buildBrowserClient(flags)
 			if err != nil {
 				return err
 			}

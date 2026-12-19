@@ -213,6 +213,15 @@ carries an `api_key` is refused with `--basic-auth`, and so are `--unblock` and
 `agent --url`, whose `/unblock` URL carries its own key (as does a session the
 agent's `unblock` tool opens mid-run).
 
+`--redact` on `browser execute` and `browser status`, or `SCRAPFLY_REDACT=1`
+(any value other than empty or a false one such as `0` or `false`), masks the
+credential parameters of the `ws_url` they print. Without it both outputs are
+unchanged. `browser <url>` and `browser <url> --unblock` always print the URL to
+connect to.
+
+With a custom API host, set the Cloud Browser host with `--browser-host` or
+`SCRAPFLY_BROWSER_HOST`. The flag takes precedence.
+
 ## Credential vault
 
 `scrapfly vault` manages the credentials the Cloud Browser injects over CDP on

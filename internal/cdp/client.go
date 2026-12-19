@@ -111,7 +111,7 @@ func (c *Client) Closed() error {
 }
 
 // URLSecretParams are the CDP URL query params that carry a credential.
-var URLSecretParams = []string{"api_key", "key", "vault_key", "vnc_password", "rtc_password"}
+var URLSecretParams = []string{"api_key", "key", "vault_key", "vnc_password", "rtc_password", "byop_proxy"}
 
 // dialError is a failed dial whose text holds no credential of the URL.
 type dialError struct {

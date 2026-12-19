@@ -102,7 +102,7 @@ func newVaultListCmd(flags *rootFlags) *cobra.Command {
 		Short: "List vaults in the key's project and environment",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := buildClient(flags)
+			client, err := buildBrowserClient(flags)
 			if err != nil {
 				return err
 			}
@@ -130,7 +130,7 @@ func newVaultCreateCmd(flags *rootFlags) *cobra.Command {
 		Example: `  scrapfly vault create checkout --description "storefront logins"`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := buildClient(flags)
+			client, err := buildBrowserClient(flags)
 			if err != nil {
 				return err
 			}
@@ -151,7 +151,7 @@ func newVaultGetCmd(flags *rootFlags) *cobra.Command {
 		Short: "Show one vault, including its link and last sync",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := buildClient(flags)
+			client, err := buildBrowserClient(flags)
 			if err != nil {
 				return err
 			}
@@ -175,7 +175,7 @@ func newVaultUpdateCmd(flags *rootFlags) *cobra.Command {
 			if name == "" && description == "" {
 				return fmt.Errorf("--name or --description is required")
 			}
-			client, err := buildClient(flags)
+			client, err := buildBrowserClient(flags)
 			if err != nil {
 				return err
 			}
@@ -195,7 +195,7 @@ func newVaultDeleteCmd(flags *rootFlags) *cobra.Command {
 		Short:   "Delete a vault and every item in it",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := buildClient(flags)
+			client, err := buildBrowserClient(flags)
 			if err != nil {
 				return err
 			}
@@ -221,7 +221,7 @@ updated in the same pass.`,
 			if err != nil {
 				return err
 			}
-			client, err := buildClient(flags)
+			client, err := buildBrowserClient(flags)
 			if err != nil {
 				return err
 			}
@@ -325,7 +325,7 @@ func newVaultItemListCmd(flags *rootFlags) *cobra.Command {
 		Short: "List items with their provenance",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := buildClient(flags)
+			client, err := buildBrowserClient(flags)
 			if err != nil {
 				return err
 			}
@@ -374,7 +374,7 @@ func newVaultItemCreateCmd(flags *rootFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			client, err := buildClient(flags)
+			client, err := buildBrowserClient(flags)
 			if err != nil {
 				return err
 			}
@@ -422,7 +422,7 @@ by a linked service are refused, the next sync would revert the edit.`,
 					return err
 				}
 			}
-			client, err := buildClient(flags)
+			client, err := buildBrowserClient(flags)
 			if err != nil {
 				return err
 			}
@@ -441,7 +441,7 @@ func newVaultItemDeleteCmd(flags *rootFlags) *cobra.Command {
 		Short:   "Delete one item",
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := buildClient(flags)
+			client, err := buildBrowserClient(flags)
 			if err != nil {
 				return err
 			}
@@ -790,15 +790,15 @@ func vaultServicePath(vaultID, suffix string) string {
 // is copied into access logs and error reports, a header is redacted by
 // convention.
 func vaultServiceCall(ctx context.Context, flags *rootFlags, method, path string, query url.Values, vaultKey string, body map[string]any) (map[string]any, error) {
-	client, err := buildClient(flags)
+	host, key, err := resolveBrowserRESTHost(flags)
 	if err != nil {
 		return nil, err
 	}
 	if query == nil {
 		query = url.Values{}
 	}
-	query.Set("key", client.APIKey())
-	reqURL := resolveBrowserRESTHost(flags) + path + "?" + query.Encode()
+	query.Set("key", key)
+	reqURL := host + path + "?" + query.Encode()
 
 	// A nil map means no body at all: the probe endpoint reads the request only
 	// when it is non-empty, and an explicit "null" would not be one.
@@ -848,13 +848,14 @@ func vaultServiceCall(ctx context.Context, flags *rootFlags, method, path string
 	return res, nil
 }
 
-// resolveBrowserRESTHost mirrors the SDK's own normalisation: callers configure
-// the CDP wss:// entry point, the REST endpoints live on the same host under the
-// matching http scheme.
-func resolveBrowserRESTHost(flags *rootFlags) string {
-	host := flags.browserHost
-	if host == "" {
-		host = os.Getenv("SCRAPFLY_BROWSER_HOST")
+// resolveBrowserRESTHost returns the HTTP origin and API key from one configuration snapshot.
+func resolveBrowserRESTHost(flags *rootFlags) (host, apiKey string, err error) {
+	cfg, host, err := resolveBrowserConfig(flags)
+	if err != nil {
+		return "", "", err
+	}
+	if cfg.APIKey == "" {
+		return "", "", errMissingAPIKey
 	}
 	if host == "" {
 		host = "https://browser.scrapfly.io"
@@ -865,7 +866,7 @@ func resolveBrowserRESTHost(flags *rootFlags) string {
 	case strings.HasPrefix(host, "ws://"):
 		host = "http://" + strings.TrimPrefix(host, "ws://")
 	}
-	return strings.TrimRight(host, "/")
+	return strings.TrimRight(host, "/"), cfg.APIKey, nil
 }
 
 // vaultAPIError keeps the typed ERR::BROWSER::VAULT_PROVIDER_* codes in the JSON

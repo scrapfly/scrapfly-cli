@@ -134,7 +134,7 @@ envelope.`,
 				if err := errBasicAuthMinted(&launchArgs, "--url with --unblock"); err != nil {
 					return err
 				}
-				client, err := buildClient(flags)
+				client, err := buildBrowserClient(flags)
 				if err != nil {
 					return err
 				}
@@ -146,7 +146,7 @@ envelope.`,
 				sessionID = res.SessionID
 				runID = res.RunID
 			default:
-				client, err := buildClient(flags)
+				client, err := buildBrowserClient(flags)
 				if err != nil {
 					return err
 				}
@@ -174,7 +174,7 @@ envelope.`,
 
 			// Emit a "ready" envelope so callers know the attach succeeded.
 			_ = out.WriteSuccess(os.Stdout, false, "browser.execute.ready", map[string]any{
-				"ws_url":     wsURL,
+				"ws_url":     printedWSURL(flags, wsURL),
 				"session_id": sessionID,
 				"run_id":     runID,
 				"target_id":  sess.TargetID,
@@ -221,6 +221,7 @@ envelope.`,
 	}
 
 	cmd.Flags().StringVar(&wsURL, "ws", "", "connect to an existing CDP WebSocket URL")
+	bindRedactFlag(cmd, flags)
 	cmd.Flags().StringVar(&targetURL, "url", "", "call /unblock on this URL, then attach and open it")
 	cmd.Flags().BoolVar(&unblock, "unblock", false, "alias: pre-navigate via /unblock (requires --url)")
 	cmd.Flags().StringVar(&scriptPath, "script", "", "execute actions from a .jsonl file (one action per line)")
