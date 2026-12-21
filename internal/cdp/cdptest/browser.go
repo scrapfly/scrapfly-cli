@@ -15,6 +15,8 @@ import (
 
 // Browser answers the calls Attach and Open make: one blank page, a load event after each navigation.
 type Browser struct {
+	// BeforeUpgrade runs before the WebSocket handshake completes.
+	BeforeUpgrade func()
 	// RunID is the run id the upgrade response names, none when empty.
 	RunID string
 	// FailNavigate is the errorText a navigation answers, as Chrome names a page it could not load; none when empty.
@@ -46,6 +48,9 @@ func (f *Browser) Serve(t testing.TB) string {
 		f.mu.Unlock()
 		if f.RunID != "" {
 			w.Header().Set("X-Browser-Run-Id", f.RunID)
+		}
+		if f.BeforeUpgrade != nil {
+			f.BeforeUpgrade()
 		}
 		conn, err := websocket.Accept(w, r, nil)
 		if err != nil {

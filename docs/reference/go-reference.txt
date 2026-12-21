@@ -461,15 +461,15 @@ func Resolve(explicit string) (string, bool)
 
     Returns ("", false) when nothing is available.
 
-func Serve(ctx context.Context, sessionID, wsURL string, dialBudget time.Duration, onReady func(sock, runID string)) error
+func Serve(ctx context.Context, sessionID, wsURL string, header http.Header, startURL string, dialBudget time.Duration, onReady func(sock, runID string)) (retErr error)
     Serve runs the daemon until ctx is cancelled or a SIGINT/SIGTERM is
-    received. It attaches to wsURL, writes <sessionID>.json + .sock under
-    ~/.scrapfly/sessions/, serves requests, and cleans up on exit.
+    received. It records the active session before binding the socket, attaches
+    to wsURL, opens startURL when given and serves queued requests.
 
     The daemon is foreground: the caller is responsible for backgrounding (`&`,
-    systemd, tmux). `onReady` is invoked once the socket is listening, with
-    the Scrapfly run id from the upgrade response (empty when the peer did not
-    advertise one).
+    systemd, tmux). `onReady` runs after CDP attach and metadata creation,
+    with the Scrapfly run id from the upgrade response (empty when the peer did
+    not advertise one).
 
     dialBudget bounds the CDP dial. The upgrade response only lands once
     Scrapfly has allocated a browser, and a cold pool (no warm agent for the

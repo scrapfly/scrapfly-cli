@@ -124,12 +124,12 @@ func TestBrowserHostRequired(t *testing.T) {
 			t.Setenv("SCRAPFLY_NO_UPDATE_CHECK", "1")
 			t.Setenv("SCRAPFLY_BROWSER_HOST", "")
 			t.Setenv(envVaultKey, "fake-vault-key")
-			if err := sessiond.SetCurrent("previous"); err != nil {
-				t.Fatal(err)
-			}
 			var sid string
 			if args[1] == "close" {
 				sid = startSession(t, flags, flags.browserHost)
+			}
+			if err := sessiond.SetCurrent("previous"); err != nil {
+				t.Fatal(err)
 			}
 			var err error
 			captureStdio(t, func() {

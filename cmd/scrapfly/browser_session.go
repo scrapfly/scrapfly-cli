@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -93,14 +92,8 @@ Runs in the foreground; background it with & / systemd / tmux as you prefer.`,
 				}
 			}
 
-			ctx, cancel := context.WithCancel(context.Background())
+			ctx, cancel := signal.NotifyContext(cmd.Context(), syscall.SIGINT, syscall.SIGTERM)
 			defer cancel()
-			stop := make(chan os.Signal, 1)
-			signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
-			go func() {
-				<-stop
-				cancel()
-			}()
 
 			// Resolved before the dial so a caller with no api key configured
 			// degrades to no salt rather than failing to start.
@@ -114,18 +107,7 @@ Runs in the foreground; background it with & / systemd / tmux as you prefer.`,
 			// `browser status` still reports the full URL on request.
 			fmt.Fprintf(os.Stderr, "[session %s] connecting %s\n", sessionIDFlag, redactWSURL(wsURL))
 			sid := sessionIDFlag
-			published := false
-			defer func() {
-				if published {
-					_ = sessiond.ClearCurrent(sid)
-				}
-			}()
 			return sessiond.Serve(ctx, sid, wsURL, wsHeader, startURL, flags.timeout, func(sock, runID string) {
-				if err := sessiond.SetCurrent(sid); err != nil {
-					fmt.Fprintf(os.Stderr, "[session %s] warning: could not record active session: %v\n", sid, err)
-				} else {
-					published = true
-				}
 				fmt.Fprintf(os.Stderr, "[session %s] ready; socket=%s\n", sessionIDFlag, sock)
 				// An operator needs both halves and can derive neither: the run
 				// id exists only after allocation, and the password a native

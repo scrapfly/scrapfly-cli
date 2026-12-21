@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/scrapfly/scrapfly-cli/internal/filelock"
 	"github.com/scrapfly/scrapfly-cli/internal/out"
 	"github.com/spf13/cobra"
 )
@@ -464,16 +465,11 @@ func swapBinary(exe, newBinary string) error {
 }
 
 func withUpdateLock(exe string, operation func() error) error {
-	// Keep the lock file: removing it could let another updater lock a
-	// different inode while this installation is still in progress.
-	lock, err := os.OpenFile(exe+".update.lock", os.O_CREATE|os.O_RDWR, 0o600)
+	lock, err := filelock.Try(exe + ".update.lock")
 	if err != nil {
-		return fmt.Errorf("open update lock: %w", err)
-	}
-	defer lock.Close()
-	if err := lockUpdateFile(lock); err != nil {
 		return fmt.Errorf("acquire update lock (another update may be running): %w", err)
 	}
+	defer lock.Close()
 	return operation()
 }
 

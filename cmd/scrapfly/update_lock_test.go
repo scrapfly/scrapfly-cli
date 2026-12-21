@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/scrapfly/scrapfly-cli/internal/filelock"
 )
 
 func TestUpdateLockProcess(t *testing.T) {
@@ -19,14 +21,11 @@ func TestUpdateLockProcess(t *testing.T) {
 	}
 	exe := os.Getenv("SCRAPFLY_TEST_LOCK_EXE")
 	if mode == "hold" {
-		file, err := os.OpenFile(exe+".update.lock", os.O_CREATE|os.O_RDWR, 0o600)
+		file, err := filelock.Try(exe + ".update.lock")
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer file.Close()
-		if err := lockUpdateFile(file); err != nil {
-			t.Fatal(err)
-		}
 		fmt.Println("locked")
 		_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
 		return
@@ -119,12 +118,8 @@ func TestUpdateLockContentionAndRecovery(t *testing.T) {
 func TestUpdateLockCoversOperation(t *testing.T) {
 	exe := filepath.Join(t.TempDir(), "scrapfly")
 	err := withUpdateLock(exe, func() error {
-		second, err := os.OpenFile(exe+".update.lock", os.O_RDWR, 0o600)
-		if err != nil {
-			return err
-		}
-		defer second.Close()
-		if err := lockUpdateFile(second); err == nil {
+		if second, err := filelock.Try(exe + ".update.lock"); err == nil {
+			second.Close()
 			t.Fatal("lock released during operation")
 		}
 		return nil

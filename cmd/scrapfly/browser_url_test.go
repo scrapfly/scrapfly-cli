@@ -2,14 +2,17 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -166,6 +169,143 @@ func TestABrowserURLWhosePageFailsToOpenReleasesTheSessionItMadeAlone(t *testing
 			}
 			if named := strings.Contains(err.Error(), "scrapfly browser close "+session); named != tc.named {
 				t.Errorf("err = %v: names the session to release %v, want %v", err, named, tc.named)
+			}
+		})
+	}
+}
+
+func TestBrowserStartNavigate(t *testing.T) {
+	active := make(chan string, 1)
+	queued := make(chan struct{})
+	release := sync.OnceFunc(func() { close(queued) })
+	browser := &cdptest.Browser{BeforeUpgrade: func() {
+		sid, _ := sessiond.Resolve("")
+		active <- sid
+		<-queued
+	}}
+	cmd := newBrowserCmd(browserTestFlags(t, browser))
+	cmd.SetArgs([]string{"--session", "next", "start"})
+	if err := sessiond.SetCurrent("previous"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	done := make(chan struct{})
+	var startErr error
+	go func() {
+		defer close(done)
+		startErr = cmd.ExecuteContext(ctx)
+	}()
+	defer func() {
+		release()
+		cancel()
+		select {
+		case <-done:
+			if startErr != nil {
+				t.Errorf("start: %v", startErr)
+			}
+			if got := sessiond.ReadCurrent(); got != "" {
+				t.Errorf("active session after shutdown = %q", got)
+			}
+		case <-time.After(5 * time.Second):
+			t.Error("daemon shutdown timed out")
+		}
+	}()
+
+	select {
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	case <-done:
+		t.Fatalf("start: %v", startErr)
+	case sid := <-active:
+		if sid != "next" {
+			t.Fatalf("active session during upgrade = %q", sid)
+		}
+		if err := sessiond.Serve(ctx, sid, "", nil, "", 0, nil); err == nil || !strings.Contains(err.Error(), "already running") {
+			t.Fatalf("duplicate start = %v", err)
+		}
+		if got := sessiond.ReadCurrent(); got != sid {
+			t.Fatalf("active session after duplicate start = %q", got)
+		}
+		sock, _, err := sessiond.PathsFor(sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn, err := (&net.Dialer{}).DialContext(ctx, "unix", sock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		deadline, _ := ctx.Deadline()
+		if err := conn.SetDeadline(deadline); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.NewEncoder(conn).Encode(sessiond.Request{Action: "navigate", URL: browserTestPage}); err != nil {
+			t.Fatal(err)
+		}
+		release()
+		var reply sessiond.Response
+		if err := json.NewDecoder(conn).Decode(&reply); err != nil || !reply.OK {
+			t.Fatalf("navigate: %v, %s", err, reply.Error)
+		}
+	}
+
+	if got := browser.Navigations(); len(got) != 1 || got[0] != "Page.navigate "+browserTestPage+" on S1" {
+		t.Fatalf("first navigation = %q", got)
+	}
+}
+
+func TestBrowserStartFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name, previous, concurrent, want string
+	}{
+		{"empty", "", "", ""},
+		{"previous", "previous", "", "previous"},
+		{"stopped", "previous", "", ""},
+		{"concurrent", "previous", "other", "other"},
+		{"same ID", "previous", "next", "next"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var previous net.Listener
+			browser := &cdptest.Browser{FailNavigate: "net::ERR_NAME_NOT_RESOLVED", BeforeUpgrade: func() {
+				if got := sessiond.ReadCurrent(); got != "next" {
+					t.Errorf("active session during upgrade = %q", got)
+				}
+				if tc.name == "stopped" {
+					if err := previous.Close(); err != nil {
+						t.Error(err)
+					}
+				}
+				if tc.concurrent != "" {
+					if err := sessiond.SetCurrent(tc.concurrent); err != nil {
+						t.Error(err)
+					}
+				}
+			}}
+			cmd := newBrowserCmd(browserTestFlags(t, browser))
+			cmd.SetArgs([]string{"--session", "next", "start", "--url", browserTestPage})
+			cmd.SilenceUsage = true
+			if tc.previous != "" {
+				sock, _, err := sessiond.PathsFor(tc.previous)
+				if err != nil {
+					t.Fatal(err)
+				}
+				previous, err = net.Listen("unix", sock)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer previous.Close()
+				if err := sessiond.SetCurrent(tc.previous); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			err := cmd.Execute()
+
+			if err == nil || !strings.Contains(err.Error(), browser.FailNavigate) {
+				t.Fatalf("start error = %v", err)
+			}
+			if got := sessiond.ReadCurrent(); got != tc.want {
+				t.Errorf("active session = %q, want %q", got, tc.want)
 			}
 		})
 	}

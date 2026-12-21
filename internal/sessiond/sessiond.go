@@ -16,6 +16,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -88,6 +89,9 @@ func SocketDir() (string, error) {
 
 // PathsFor returns the socket + metadata paths for a session id.
 func PathsFor(sessionID string) (sock, meta string, err error) {
+	if !filepath.IsLocal(sessionID) || filepath.Base(sessionID) != sessionID || sessionID == "." {
+		return "", "", fmt.Errorf("invalid session ID %q", sessionID)
+	}
 	dir, err := SocketDir()
 	if err != nil {
 		return "", "", err
@@ -118,11 +122,11 @@ func stripVaultKey(wsURL string) string {
 }
 
 // Serve runs the daemon until ctx is cancelled or a SIGINT/SIGTERM is
-// received. It attaches to wsURL, opens startURL when one is given, writes <sessionID>.json + .sock under
-// ~/.scrapfly/sessions/, serves requests, and cleans up on exit.
+// received. It records the active session before binding the socket, attaches
+// to wsURL, opens startURL when given and serves queued requests.
 //
 // The daemon is foreground: the caller is responsible for backgrounding
-// (`&`, systemd, tmux). `onReady` is invoked once the socket is listening,
+// (`&`, systemd, tmux). `onReady` runs after CDP attach and metadata creation,
 // with the Scrapfly run id from the upgrade response (empty when the peer
 // did not advertise one).
 //
@@ -132,36 +136,21 @@ func stripVaultKey(wsURL string) string {
 // budget is the caller's --timeout rather than a private constant: an operator
 // hitting a cold pool can raise it. Zero or negative bounds the dial by ctx
 // alone.
-func Serve(ctx context.Context, sessionID, wsURL string, header http.Header, startURL string, dialBudget time.Duration, onReady func(sock, runID string)) error {
+func Serve(ctx context.Context, sessionID, wsURL string, header http.Header, startURL string, dialBudget time.Duration, onReady func(sock, runID string)) (retErr error) {
 	sockPath, metaPath, err := PathsFor(sessionID)
 	if err != nil {
 		return err
 	}
-	// Refuse to clobber a live socket.
-	if _, err := os.Stat(sockPath); err == nil {
-		if pingSocket(sockPath) {
-			return fmt.Errorf("session %q is already running (socket %s)", sessionID, sockPath)
-		}
-		_ = os.Remove(sockPath)
-	}
-
-	// Bind before dialing. bind(2) fails when the path already exists, so the
-	// socket file is the session id's mutex, and holding it for the whole dial
-	// (minutes on a cold pool) is what stops a second `browser start` for the
-	// same id from dialing its own browser and then overwriting the live
-	// daemon's metadata; the loser returns here. Clients that connect during
-	// the dial wait in the listen backlog until the accept loop below starts,
-	// so they queue instead of reaching a half-built session.
-	ln, err := net.Listen("unix", sockPath)
+	var active activation
+	ln, err := active.listen(ctx, sessionID, sockPath)
 	if err != nil {
-		return fmt.Errorf("reserve session %q (another `browser start` may already hold %s): %w", sessionID, sockPath, err)
+		return err
 	}
-	_ = os.Chmod(sockPath, 0o600)
-	// Defers run LIFO at return. Required teardown order: Detach (needs live
-	// CDP) → client.Close (tears down WS) → ln.Close → rm sock, so each
-	// resource registers its defer where it is acquired.
-	defer os.Remove(sockPath)
+	defer func() {
+		retErr = errors.Join(retErr, updateCurrent(context.WithoutCancel(ctx), active.restore))
+	}()
 	defer ln.Close()
+	_ = os.Chmod(sockPath, 0o600)
 
 	dialCtx := ctx
 	if dialBudget > 0 {
@@ -192,6 +181,7 @@ func Serve(ctx context.Context, sessionID, wsURL string, header http.Header, sta
 	}
 	defer os.Remove(metaPath)
 
+	active.ready()
 	if onReady != nil {
 		onReady(sockPath, client.RunID())
 	}
@@ -451,19 +441,21 @@ func currentFile() (string, error) {
 
 // SetCurrent records sessionID as the active session for later invocations.
 func SetCurrent(sessionID string) error {
-	p, err := currentFile()
-	if err != nil {
+	if _, _, err := PathsFor(sessionID); err != nil {
 		return err
 	}
-	return os.WriteFile(p, []byte(sessionID), 0o600)
+	return updateCurrent(context.Background(), func(path string) error {
+		_, err := writeCurrent(path, sessionID)
+		return err
+	})
 }
 
 // ClearCurrent removes the active-session marker. Called by stop.
 func ClearCurrent(sessionID string) error {
-	p, err := currentFile()
-	if err != nil {
-		return err
-	}
+	return updateCurrent(context.Background(), func(p string) error { return clearCurrent(p, sessionID) })
+}
+
+func clearCurrent(p, sessionID string) error {
 	existing, err := os.ReadFile(p)
 	if err != nil {
 		if os.IsNotExist(err) {
