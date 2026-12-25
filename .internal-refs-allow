@@ -1,0 +1,5 @@
+# Accepted exceptions, one extended regex per line, matched against
+# "path:line:text". Everything else the guard flags is a real leak.
+
+# An invented host of the reserved example name, for the refusal of a local API host.
+^cmd/scrapfly/browser_host_test\.go:[0-9]+:.*"https://api\.example\.home"
