@@ -1,20 +1,28 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (2026-12-25)
 
 ### Added
 
-- `--redact` on `browser execute` and `browser status`, and the `SCRAPFLY_REDACT` environment variable: the `ws_url` they print has the credential parameters of its query masked. Without either, both outputs are unchanged.
+- `--redact` on `browser execute` and `browser status`, and the `SCRAPFLY_REDACT` environment variable: the `ws_url` they
+  print has the credential parameters of its query masked. Without either, both print it unmasked, with the API key when it carries one.
 
 ### Changed
 
-- With a custom API host, set the Cloud Browser host with `--browser-host` or
-`SCRAPFLY_BROWSER_HOST`. The flag takes precedence.
+- With a local API host (`localhost`, a loopback address, or a `.localhost`, `.home` or `.test` name) or one that is not a
+  valid URL, the `browser`, `agent` and `vault` commands that reach the Cloud Browser are refused without
+  `--browser-host` or `SCRAPFLY_BROWSER_HOST`: they used `browser.scrapfly.io`. With any other custom API host they still
+  use it, and now say so on stderr. `agent --ws` needs the host only when its `unblock` tool is used.
+- Built on go-scrapfly v1.12.0, up from v1.11.0.
 
 ### Fixed
 
 - `extract --webhook` prints `{"webhook_enqueued": true, "job_uuid": ...}` and exits 0: it printed `API returned status
   201` and exited 1 although the extraction was queued.
+- When `browser start` fails, the session that was active before is active again if it still runs: no session was active
+  afterwards.
+- `browser start`, `browser stop`, `browser status` and the page actions refuse a session ID that is not a plain file
+  name, such as `a/b` or `..`.
 
 ## 1.1.0 (2026-12-09)
 

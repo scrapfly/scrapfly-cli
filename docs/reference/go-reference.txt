@@ -15,6 +15,12 @@ The client is goroutine-safe for Call. A single reader pump dispatches responses
 back to the caller via id-keyed channels; events are buffered and delivered
 through WaitEvent.
 
+VARIABLES
+
+var URLSecretParams = []string{"api_key", "key", "vault_key", "vnc_password", "rtc_password", "byop_proxy"}
+    URLSecretParams are the CDP URL query params that carry a credential.
+
+
 TYPES
 
 type AXNode struct {
@@ -45,9 +51,10 @@ type Client struct {
 }
     Client is a CDP session over a single WebSocket.
 
-func Dial(ctx context.Context, wsURL string) (*Client, error)
+func Dial(ctx context.Context, wsURL string, header http.Header) (*Client, error)
     Dial connects to a CDP WebSocket URL (typically wss://browser.scrapfly.io/
-    ?api_key=...). Pass a derived ctx for dial cancellation.
+    ?api_key=...), sending header on the handshake (nil sends none). Pass a
+    derived ctx for dial cancellation.
 
 func (c *Client) Call(ctx context.Context, method string, params any, sessionID string) (json.RawMessage, error)
     Call sends method+params and waits for the matching response.
@@ -127,6 +134,9 @@ func Attach(ctx context.Context, c *Client) (*Session, error)
     ready for Page/DOM/Input/Accessibility calls. The caller must hold onto the
     returned Session for subsequent actions.
 
+func AttachAt(ctx context.Context, c *Client, url string) (*Session, error)
+    AttachAt attaches like Attach, then opens url when one is given.
+
 func (s *Session) BackendIDForRef(ref string) (int64, bool)
     BackendIDForRef looks up the CDP backendNodeId previously captured for a
     snapshot ref. Returns (0, false) if the ref is unknown.
@@ -201,6 +211,61 @@ type SlideOptions struct {
     ClickAndSlide runs the "slider captcha" primitive: press-and-hold on the
     source element, slide to target, release. One of {Distance, Target} must be
     set.
+
+
+=== github.com/scrapfly/scrapfly-cli/internal/cdp/cdptest ===
+package cdptest // import "github.com/scrapfly/scrapfly-cli/internal/cdp/cdptest"
+
+Package cdptest is a fake CDP browser for tests.
+
+TYPES
+
+type Browser struct {
+	// BeforeUpgrade runs before the WebSocket handshake completes.
+	BeforeUpgrade func()
+	// RunID is the run id the upgrade response names, none when empty.
+	RunID string
+	// FailNavigate is the errorText a navigation answers, as Chrome names a page it could not load; none when empty.
+	FailNavigate string
+	// HTTPStatus is the status a plain HTTP request is answered with, 200 when zero.
+	HTTPStatus int
+
+	// Has unexported fields.
+}
+    Browser answers the calls Attach and Open make: one blank page, a load event
+    after each navigation.
+
+func (f *Browser) Calls() []string
+    Calls are the CDP methods received, in order; a navigation carries its URL
+    and session.
+
+func (f *Browser) Navigations() []string
+    Navigations are the Page.navigate calls received, each with its URL and
+    session.
+
+func (f *Browser) Requests() []string
+    Requests are the HTTP requests received, in order, as method and request
+    URI: the WebSocket upgrade with its query, and any other call.
+
+func (f *Browser) Serve(t testing.TB) string
+    Serve starts the browser and returns its WebSocket URL.
+
+func (f *Browser) Upgrades() []http.Header
+    Upgrades are the headers of the WebSocket upgrades received, in order.
+
+
+=== github.com/scrapfly/scrapfly-cli/internal/filelock ===
+package filelock // import "github.com/scrapfly/scrapfly-cli/internal/filelock"
+
+Package filelock coordinates writers using a persistent lock file.
+
+FUNCTIONS
+
+func Acquire(ctx context.Context, path string) (*os.File, error)
+    Acquire waits for an exclusive lock until ctx ends.
+
+func Try(path string) (*os.File, error)
+    Try takes an exclusive lock until the caller closes the file.
 
 
 === github.com/scrapfly/scrapfly-cli/internal/llm ===
