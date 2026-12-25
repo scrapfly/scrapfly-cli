@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `browser start` starts on a home folder whose file system has no file locks or no hard links: 1.2.0 refused to. When it
+  cannot record the active session it warns, and later commands take `--session`. Without hard links, the session that
+  was active before is not made active again when the new one fails to start: pass `--session` for it.
+
 ## 1.2.0 (2026-12-25)
 
 ### Added

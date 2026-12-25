@@ -126,6 +126,16 @@ func TestABrowserURLWithoutUnblockOpensASessionOnThePageAndLeavesItOpen(t *testi
 			if dialed := upgradeQuery(t, browser).Get("api_key"); dialed != tc.key || query.Get("api_key") != tc.key {
 				t.Errorf("dialed api_key %q, ws_url %q: want api_key %q on both", dialed, env.Data["ws_url"], tc.key)
 			}
+			salt, password := "", ""
+			if tc.vncURL != "" {
+				salt, password = "62af8704", "62af8704-secret"
+			}
+			if env.Data["project_salt"] != salt {
+				t.Errorf("project_salt = %q, want %q", env.Data["project_salt"], salt)
+			}
+			if env.Data["vnc_password"] != password {
+				t.Errorf("vnc_password = %q, want %q", env.Data["vnc_password"], password)
+			}
 			if env.Data["vnc_url"] != tc.vncURL {
 				t.Errorf("vnc_url = %q, want %q", env.Data["vnc_url"], tc.vncURL)
 			}
@@ -391,6 +401,54 @@ func TestBrowserStartWithAURLAndNoUnblockOpensThePage(t *testing.T) {
 			}
 			if upgrades := browser.Upgrades(); len(upgrades) != 1 || upgrades[0].Get("Authorization") != tc.authorization {
 				t.Errorf("upgrades = %v, want one with Authorization %q", upgrades, tc.authorization)
+			}
+		})
+	}
+}
+
+func TestBrowserStartVNC(t *testing.T) {
+	for _, tc := range []struct {
+		name, want string
+		args       []string
+	}{
+		{"password", "[session vnc] vnc vnc://run-1@127.0.0.1:5901\n[session vnc] vnc password 62af8704-secret\n", []string{"--enable-vnc", "--vnc-password", "secret"}},
+		{"source IP", "[session vnc] vnc vnc://run-1@127.0.0.1:5901 (authenticated by source IP)\n", []string{"--enable-vnc", "--hitl-allowed-network", "127.0.0.0/8"}},
+		{"no VNC", "", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := newBrowserCmd(browserTestFlags(t, &cdptest.Browser{RunID: "run-1"}))
+			cmd.SetArgs(append([]string{"--session", "vnc", "start"}, tc.args...))
+			read, written, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			stderr := os.Stderr
+			os.Stderr = written
+			defer func() { os.Stderr = stderr }()
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			done := make(chan error, 1)
+			go func() {
+				done <- cmd.ExecuteContext(ctx)
+				written.Close()
+			}()
+
+			var got strings.Builder
+			lines := bufio.NewScanner(read)
+			for lines.Scan() {
+				if strings.Contains(lines.Text(), "ready; socket=") {
+					go sessiond.Send("vnc", sessiond.Request{Action: "shutdown"})
+				}
+				if strings.Contains(lines.Text(), "] vnc ") {
+					got.WriteString(lines.Text() + "\n")
+				}
+			}
+			if err := <-done; err != nil {
+				t.Fatalf("start: %v", err)
+			}
+
+			if got.String() != tc.want {
+				t.Errorf("stderr = %q, want %q", got.String(), tc.want)
 			}
 		})
 	}

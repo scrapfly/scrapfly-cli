@@ -122,8 +122,8 @@ func stripVaultKey(wsURL string) string {
 }
 
 // Serve runs the daemon until ctx is cancelled or a SIGINT/SIGTERM is
-// received. It records the active session before binding the socket, attaches
-// to wsURL, opens startURL when given and serves queued requests.
+// received. It binds the socket and records the active session, attaches to
+// wsURL, opens startURL when given and serves queued requests.
 //
 // The daemon is foreground: the caller is responsible for backgrounding
 // (`&`, systemd, tmux). `onReady` runs after CDP attach and metadata creation,

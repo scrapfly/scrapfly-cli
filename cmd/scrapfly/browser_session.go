@@ -59,6 +59,7 @@ Runs in the foreground; background it with & / systemd / tmux as you prefer.`,
 			// or /unblock URL was minted elsewhere and the launch flags never
 			// reached the server.
 			builtFromFlags := false
+			vncPassword := ""
 			startURL := targetURL
 			// Resolve ws URL.
 			if wsURL == "" {
@@ -89,18 +90,13 @@ Runs in the foreground; background it with & / systemd / tmux as you prefer.`,
 					}
 					wsURL, wsHeader = launchCfg.endpoint(client)
 					builtFromFlags = true
+					// Empty when the flags ask for no VNC password.
+					vncPassword, _ = client.CloudBrowserVNCPassword(launchCfg.toConfig())
 				}
 			}
 
 			ctx, cancel := signal.NotifyContext(cmd.Context(), syscall.SIGINT, syscall.SIGTERM)
 			defer cancel()
-
-			// Resolved before the dial so a caller with no api key configured
-			// degrades to no salt rather than failing to start.
-			vncSalt := ""
-			if builtFromFlags && launchCfg.enableVNC && launchCfg.vncPassword != "" {
-				vncSalt = projectSaltFor(flags, wsURL)
-			}
 
 			// The URL carries the api key (unless --basic-auth) and, now, the vault
 			// key and the VNC / RTC passwords. Keep them out of terminal scrollback and CI logs —
@@ -113,15 +109,13 @@ Runs in the foreground; background it with & / systemd / tmux as you prefer.`,
 				// id exists only after allocation, and the password a native
 				// client types on :5901 is salted.
 				switch {
-				case vncSalt != "":
-					vncURL, vncPassword := vncConnectInfo(wsURL, vncSalt, launchCfg.vncPassword, runID)
-					fmt.Fprintf(os.Stderr, "[session %s] vnc %s\n", sessionIDFlag, vncURL)
+				case vncPassword != "":
+					fmt.Fprintf(os.Stderr, "[session %s] vnc %s\n", sessionIDFlag, vncURL(wsURL, runID))
 					fmt.Fprintf(os.Stderr, "[session %s] vnc password %s\n", sessionIDFlag, vncPassword)
 				case builtFromFlags && launchCfg.enableVNC && len(launchCfg.hitlNetworks) > 0:
 					// IP-bypass mode: the server minted its own secret, so the
 					// run id is the only thing the operator still needs.
-					vncURL, _ := vncConnectInfo(wsURL, "", "", runID)
-					fmt.Fprintf(os.Stderr, "[session %s] vnc %s (authenticated by source IP)\n", sessionIDFlag, vncURL)
+					fmt.Fprintf(os.Stderr, "[session %s] vnc %s (authenticated by source IP)\n", sessionIDFlag, vncURL(wsURL, runID))
 				}
 			})
 		},

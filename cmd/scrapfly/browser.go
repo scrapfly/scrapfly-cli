@@ -170,11 +170,9 @@ base64("<api key>:") on its WebSocket handshake.`,
 				data["ws_url"] = wsURL
 				// The salted password is what an operator types; surface it
 				// here so nobody has to derive it from the api key by hand.
-				if launchCfg.enableVNC && launchCfg.vncPassword != "" {
-					salt := client.CloudBrowserProjectSalt()
-					vncURL, vncPassword := vncConnectInfo(wsURL, salt, launchCfg.vncPassword, data["run_id"])
-					data["project_salt"] = salt
-					data["vnc_url"] = vncURL
+				if vncPassword, err := client.CloudBrowserVNCPassword(launchCfg.toConfig()); err == nil {
+					data["project_salt"] = client.CloudBrowserProjectSalt()
+					data["vnc_url"] = vncURL(wsURL, data["run_id"])
 					data["vnc_password"] = vncPassword
 				}
 				if startURL != "" {
@@ -407,20 +405,13 @@ func errBasicAuthMinted(f *browserLaunchFlags, how string) error {
 	return fmt.Errorf("%s cannot carry --basic-auth: /unblock returns a URL that carries its own key. Drop --basic-auth", how)
 }
 
-// vncConnectInfo renders what a native VNC client needs to attach on the TCP
-// endpoint (port 5901). Scrapfly prefixes the project salt server-side at
-// allocation, so that endpoint requires "<salt>-<raw>". The WebSocket endpoint
-// /run/<run_id>/vnc authenticates against the raw --vnc-password instead.
+// vncURL is the address a native VNC client attaches to on the TCP endpoint
+// (port 5901), whose password is Client.CloudBrowserVNCPassword. The WebSocket
+// endpoint /run/<run_id>/vnc takes the raw --vnc-password instead.
 //
 // The run id is only known once a session exists, so callers that have not
 // connected yet pass "" and get a {run_id} placeholder.
-//
-// Duplicates go-scrapfly's CloudBrowserVNCPassword because go.mod pins a
-// published SDK version that predates it. Drop this once the SDK ships.
-// Callers must gate on enableVNC && vncPassword != "" (the server's own
-// salting condition) so this never renders a credential for a session that
-// has none.
-func vncConnectInfo(wsURL, salt, rawPassword, runID string) (connectURL, password string) {
+func vncURL(wsURL, runID string) string {
 	// Hostname(), not Host: the CDP URL may carry a port (dev, self-hosted) and
 	// appending :5901 to "host:8443" would produce a double-port authority.
 	host := defaultBrowserHost
@@ -430,7 +421,7 @@ func vncConnectInfo(wsURL, salt, rawPassword, runID string) (connectURL, passwor
 	if runID == "" {
 		runID = "{run_id}"
 	}
-	return fmt.Sprintf("vnc://%s@%s:5901", runID, host), salt + "-" + rawPassword
+	return fmt.Sprintf("vnc://%s@%s:5901", runID, host)
 }
 
 // wsURLSecretParams are the CDP URL query params that carry a credential.
@@ -488,27 +479,6 @@ func errSessionShapingFlagsIgnored(f *browserLaunchFlags, how string) error {
 	}
 	return fmt.Errorf("%s cannot carry %s: the session is already allocated by then. Omit %s, or drop %s so the session is minted from the flags",
 		how, strings.Join(ignored, " / "), how, strings.Join(ignored, " / "))
-}
-
-// projectSaltFor resolves the salt without a round-trip — it is sha256 of the
-// api key.
-//
-// The key embedded in wsURL wins: that is the one the session was actually
-// minted with, and on the --ws path it can differ from the locally configured
-// key, which would silently yield a password no VNC client can use. Falls back
-// to the configured key (and returns "" if there is none) for callers that
-// have no URL yet.
-func projectSaltFor(flags *rootFlags, wsURL string) string {
-	if u, err := url.Parse(wsURL); err == nil {
-		if key := u.Query().Get("api_key"); key != "" {
-			return scrapfly.ProjectSalt(key)
-		}
-	}
-	client, err := buildClient(flags)
-	if err != nil {
-		return ""
-	}
-	return client.CloudBrowserProjectSalt()
 }
 
 func newBrowserSaltCmd(flags *rootFlags) *cobra.Command {

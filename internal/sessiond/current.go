@@ -20,6 +20,9 @@ type activation struct {
 	prior    os.FileInfo
 }
 
+// updateCurrent runs change under the marker's lock, and waits up to 2 seconds for the process that holds it. Where the
+// file system has no locks, change runs without one: concurrent updates can overwrite or remove each other's marker, and
+// two simultaneous starts of one id over the socket of a killed daemon can both bind.
 func updateCurrent(ctx context.Context, change func(string) error) error {
 	path, err := currentFile()
 	if err != nil {
@@ -28,10 +31,12 @@ func updateCurrent(ctx context.Context, change func(string) error) error {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	lock, err := filelock.Acquire(ctx, path+".lock")
-	if err != nil {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 		return fmt.Errorf("acquire session lock: %w", err)
 	}
-	defer lock.Close()
+	if err == nil {
+		defer lock.Close()
+	}
 	return change(path)
 }
 
@@ -49,7 +54,18 @@ func writeCurrent(path, id string) (os.FileInfo, error) {
 	return owner, os.Rename(file.Name(), path)
 }
 
-// Reserve the socket and publish its session ID under the same lock.
+// linkBackup keeps the marker of the previous session, which owns that very file, for restore. It returns "" where the
+// file system has no hard links: no session is active if this start fails.
+func linkBackup(path string) string {
+	backup := path + "." + rand.Text()
+	if os.Link(path, backup) != nil {
+		return ""
+	}
+	return backup
+}
+
+// listen reserves the socket, then publishes its session ID, under the same lock where there is one. A start that loses
+// the socket leaves the marker as it is.
 func (a *activation) listen(ctx context.Context, id, sock string) (net.Listener, error) {
 	var ln net.Listener
 	err := updateCurrent(ctx, func(path string) error {
@@ -67,21 +83,17 @@ func (a *activation) listen(ctx context.Context, id, sock string) (net.Listener,
 				a.prior, _ = os.Stat(prev)
 			}
 		}
-		if a.prior != nil {
-			a.backup = path + "." + rand.Text()
-			if err := os.Link(path, a.backup); err != nil {
-				return err
-			}
-		}
 		var err error
-		a.owner, err = writeCurrent(path, id)
-		if err != nil {
-			a.ready()
-			return fmt.Errorf("record active session: %w", err)
-		}
 		ln, err = net.Listen("unix", sock)
 		if err != nil {
-			return errors.Join(fmt.Errorf("reserve session %q: %w", id, err), a.restore(path))
+			return fmt.Errorf("reserve session %q: %w", id, err)
+		}
+		if a.prior != nil {
+			a.backup = linkBackup(path)
+		}
+		a.owner, err = writeCurrent(path, id)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "[session %s] warning: could not record the active session: %v; pass --session %s\n", id, err, id)
 		}
 		return nil
 	})
