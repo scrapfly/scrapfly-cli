@@ -11,6 +11,11 @@
 - With a custom API host, set the Cloud Browser host with `--browser-host` or
 `SCRAPFLY_BROWSER_HOST`. The flag takes precedence.
 
+### Fixed
+
+- `extract --webhook` prints `{"webhook_enqueued": true, "job_uuid": ...}` and exits 0: it printed `API returned status
+  201` and exited 1 although the extraction was queued.
+
 ## 1.1.0 (2026-12-09)
 
 ### Added

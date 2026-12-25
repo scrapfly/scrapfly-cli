@@ -6,10 +6,10 @@ require (
 	github.com/PuerkitoBio/goquery v1.11.0
 	github.com/anthropics/anthropic-sdk-go v1.36.0
 	github.com/coder/websocket v1.8.14
-	github.com/google/jsonschema-go v0.4.3
+	github.com/google/jsonschema-go v0.4.4
 	github.com/modelcontextprotocol/go-sdk v1.5.0
 	github.com/openai/openai-go v1.12.0
-	github.com/scrapfly/go-scrapfly v1.11.0
+	github.com/scrapfly/go-scrapfly v1.11.1-0.20261225054414-6f786afe7b28
 	github.com/spf13/cobra v1.10.2
 	golang.org/x/sys v0.41.0
 	google.golang.org/genai v1.54.0

@@ -123,6 +123,17 @@ For end-to-end "fetch + extract" use ` + "`scrapfly scrape --extraction-prompt .
 			if err != nil {
 				return err
 			}
+			// An extraction with a webhook answers its job: the data goes to the webhook.
+			if result.JobUUID != "" {
+				if flags.pretty {
+					out.Pretty(os.Stdout, "queued for webhook %s, job %s", webhook, result.JobUUID)
+					return nil
+				}
+				return out.WriteSuccess(os.Stdout, false, "extract", map[string]any{
+					"webhook_enqueued": true,
+					"job_uuid":         result.JobUUID,
+				})
+			}
 			if dataOnly {
 				// result.Data may be a string or a structured object. For
 				// strings, write as-is; for objects, marshal to JSON (one
