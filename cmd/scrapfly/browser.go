@@ -423,7 +423,7 @@ func errBasicAuthMinted(f *browserLaunchFlags, how string) error {
 func vncConnectInfo(wsURL, salt, rawPassword, runID string) (connectURL, password string) {
 	// Hostname(), not Host: the CDP URL may carry a port (dev, self-hosted) and
 	// appending :5901 to "host:8443" would produce a double-port authority.
-	host := "browser.scrapfly.io"
+	host := defaultBrowserHost
 	if u, err := url.Parse(wsURL); err == nil && u.Hostname() != "" {
 		host = u.Hostname()
 	}

@@ -220,7 +220,10 @@ unchanged. `browser <url>` and `browser <url> --unblock` always print the URL to
 connect to.
 
 With a custom API host, set the Cloud Browser host with `--browser-host` or
-`SCRAPFLY_BROWSER_HOST`. The flag takes precedence.
+`SCRAPFLY_BROWSER_HOST`. The flag takes precedence. Without either, the CLI uses
+`browser.scrapfly.io` and says so on stderr. With a local API host (`localhost`, a
+loopback address, or a `.localhost`, `.home` or `.test` name) or one that is not
+a valid URL, it refuses instead.
 
 ## Credential vault
 

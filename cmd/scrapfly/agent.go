@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 
 	scrapfly "github.com/scrapfly/go-scrapfly"
 	"github.com/scrapfly/scrapfly-cli/internal/cdp"
@@ -38,7 +39,7 @@ Guidelines:
 // to a fresh /unblock-minted one).
 type agentRuntime struct {
 	ctx         context.Context
-	sfClient    *scrapfly.Client
+	sfClient    func() (*scrapfly.Client, error)
 	cdpClient   *cdp.Client
 	sess        *cdp.Session
 	onReconnect func() // called after a successful reconnect (for defer cleanup)
@@ -187,12 +188,8 @@ traces go to stderr when --verbose is set.`,
 				return fmt.Errorf("llm: %w", err)
 			}
 
-			// SDK client is always needed — the "unblock" tool may be called
-			// mid-run to reconnect behind anti-bot bypass.
-			sfClient, err := buildBrowserClient(flags)
-			if err != nil {
-				return err
-			}
+			// Built on first use: with --ws, only the "unblock" tool needs it.
+			sfClient := sync.OnceValues(func() (*scrapfly.Client, error) { return buildBrowserClient(flags) })
 
 			// Resolve initial CDP endpoint.
 			var wsHeader http.Header
@@ -207,6 +204,10 @@ traces go to stderr when --verbose is set.`,
 				wsHeader = header
 			}
 			if wsURL == "" {
+				client, err := sfClient()
+				if err != nil {
+					return err
+				}
 				if targetURL != "" {
 					if err := errSessionShapingFlagsIgnored(&launchArgs, "--url"); err != nil {
 						return err
@@ -214,13 +215,13 @@ traces go to stderr when --verbose is set.`,
 					if err := errBasicAuthMinted(&launchArgs, "--url"); err != nil {
 						return err
 					}
-					res, err := sfClient.CloudBrowserUnblock(scrapfly.UnblockConfig{URL: targetURL})
+					res, err := client.CloudBrowserUnblock(scrapfly.UnblockConfig{URL: targetURL})
 					if err != nil {
 						return err
 					}
 					wsURL = appendSolveCaptchaParam(res.WSURL, launchArgs.solveCaptcha)
 				} else {
-					wsURL, wsHeader = launchArgs.endpoint(sfClient)
+					wsURL, wsHeader = launchArgs.endpoint(client)
 				}
 			}
 
@@ -466,7 +467,11 @@ func runAgentTool(rt *agentRuntime, tc llm.ToolCall) (string, error) {
 		if args.URL == "" {
 			return "", fmt.Errorf("unblock requires url")
 		}
-		res, err := rt.sfClient.CloudBrowserUnblock(scrapfly.UnblockConfig{URL: args.URL})
+		client, err := rt.sfClient()
+		if err != nil {
+			return "", fmt.Errorf("unblock: %w", err)
+		}
+		res, err := client.CloudBrowserUnblock(scrapfly.UnblockConfig{URL: args.URL})
 		if err != nil {
 			return "", fmt.Errorf("unblock: %w", err)
 		}

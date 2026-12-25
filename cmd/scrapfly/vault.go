@@ -858,7 +858,7 @@ func resolveBrowserRESTHost(flags *rootFlags) (host, apiKey string, err error) {
 		return "", "", errMissingAPIKey
 	}
 	if host == "" {
-		host = "https://browser.scrapfly.io"
+		host = "https://" + defaultBrowserHost
 	}
 	switch {
 	case strings.HasPrefix(host, "wss://"):

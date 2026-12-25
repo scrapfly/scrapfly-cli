@@ -107,13 +107,19 @@ func TestAgentBasicAuth(t *testing.T) {
 		{"--url with --basic-auth", func(string) []string { return []string{"--url", browserTestPage, "--basic-auth"} }, "--url cannot carry --basic-auth", ""},
 		{"--ws with an api_key", func(ws string) []string { return []string{"--ws", ws + "?api_key=other-key", "--basic-auth"} }, "--ws URL that carries an api_key", ""},
 		{"--ws with --basic-auth", func(ws string) []string { return []string{"--ws", ws, "--basic-auth"} }, "", browserTestAuthorization},
+		{"--ws without a browser host", func(ws string) []string { return []string{"--ws", ws, "--basic-auth"} }, "", browserTestAuthorization},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			browser := &cdptest.Browser{}
 			flags := browserTestFlags(t, browser)
+			ws := flags.browserHost
+			if tc.name == "--ws without a browser host" {
+				t.Setenv("SCRAPFLY_BROWSER_HOST", "")
+				flags.host, flags.browserHost = "http://127.0.0.1:9", ""
+			}
 			cmd := newAgentCmd(flags)
-			cmd.SetArgs(append([]string{"read the page", "--provider", "openai", "--llm-key", "x", "--llm-base-url", llmServer.URL}, tc.args(flags.browserHost)...))
+			cmd.SetArgs(append([]string{"read the page", "--provider", "openai", "--llm-key", "x", "--llm-base-url", llmServer.URL}, tc.args(ws)...))
 			cmd.SilenceUsage = true
 
 			var err error
