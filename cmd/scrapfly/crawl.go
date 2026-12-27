@@ -139,7 +139,7 @@ func bindCrawlStartFlags(cmd *cobra.Command, f *crawlStartFlags) {
 	cmd.Flags().StringSliceVar(&f.webhookEvents, "webhook-event", nil, "webhook event (repeatable)")
 	cmd.Flags().StringArrayVar(&f.headerList, "header", nil, "per-scrape request header key=value (repeatable)")
 	cmd.Flags().BoolVar(&f.cacheClear, "cache-clear", false, "force cache refresh on each child scrape")
-	cmd.Flags().StringVar(&f.extractionRulesFile, "extraction-rules-file", "", "path to JSON file with extraction rules map")
+	cmd.Flags().StringVar(&f.extractionRulesFile, "extraction-rules-file", "", "path to a JSON file: an object of extraction rules by path pattern, sent in the order of the file")
 }
 
 func buildCrawlerConfig(url string, f *crawlStartFlags) (*scrapfly.CrawlerConfig, error) {
@@ -200,11 +200,11 @@ func buildCrawlerConfig(url string, f *crawlStartFlags) (*scrapfly.CrawlerConfig
 		if err != nil {
 			return nil, fmt.Errorf("read --extraction-rules-file: %w", err)
 		}
-		var rules map[string]interface{}
+		var rules scrapfly.CrawlerExtractionRules
 		if err := json.Unmarshal(raw, &rules); err != nil {
 			return nil, fmt.Errorf("parse --extraction-rules-file: %w", err)
 		}
-		cfg.ExtractionRules = rules
+		cfg.OrderedExtractionRules = rules
 	}
 	return cfg, nil
 }

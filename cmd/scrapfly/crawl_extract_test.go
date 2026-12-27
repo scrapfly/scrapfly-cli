@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"testing"
 
 	scrapfly "github.com/scrapfly/go-scrapfly"
@@ -16,7 +15,7 @@ import (
 
 const answerSearch = `{"completeness":"exact","crawls_requested":1,"crawls_searched":1,"crawls_pruned_exact":0,"skipped":[]}`
 
-// runCrawlCmd runs a crawl subcommand against a JSON stub, and returns the request body it sent and what it printed.
+// runCrawlCmd runs a crawl subcommand against a JSON stub, and returns the request body it sent, its bytes under _body, and what it printed.
 func runCrawlCmd(t *testing.T, build func(*rootFlags) *cobra.Command, reply string, args ...string) (map[string]any, map[string]any, error) {
 	t.Helper()
 
@@ -25,6 +24,7 @@ func runCrawlCmd(t *testing.T, build func(*rootFlags) *cobra.Command, reply stri
 		body, _ := io.ReadAll(r.Body)
 		_ = json.Unmarshal(body, &sent)
 		sent["_path"] = r.URL.Path
+		sent["_body"] = string(body)
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(reply))
 	}))
@@ -95,10 +95,7 @@ func TestCrawlExtractSendsTheSchema(t *testing.T) {
 }
 
 func TestCrawlExtractReadsTheSchemaFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "products.schema.json")
-	if err := os.WriteFile(path, []byte(`{"type":"object","properties":{"products":{"type":"array"}}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	path := tempFile(t, "products.schema.json", `{"type":"object","properties":{"products":{"type":"array"}}}`)
 	reply := `{"prompt":"p","data":{},"sources":[],"sources_used":[],"sources_dropped":0,"truncated":false,"search":` + answerSearch + `}`
 	sent, _, err := runCrawlCmd(t, newCrawlExtractCmd, reply, "01HX7K4", "--prompt", "p", "--schema-file", path)
 	if err != nil {

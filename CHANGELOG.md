@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Built on go-scrapfly v1.14.0, up from v1.13.0.
+
+### Fixed
+
+- `crawl run` and `crawl start` send the rules of `--extraction-rules-file` in the order of the file, no longer sorted by
+  pattern. When several rules match a page, they are tried in that order, except that a more precise pattern is moved
+  ahead of the first one that covers it, and the page keeps the data of the first rule that succeeds. A pattern with a
+  bracket is never moved ahead.
+
 ## 1.3.0 (2026-12-27)
 
 ### Changed

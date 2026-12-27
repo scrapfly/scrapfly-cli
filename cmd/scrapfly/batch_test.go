@@ -8,8 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/textproto"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -31,11 +29,7 @@ func batchURLFile(t *testing.T, content string) string {
 	if content == "" {
 		return ""
 	}
-	path := filepath.Join(t.TempDir(), "urls.txt")
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return path
+	return tempFile(t, "urls.txt", content)
 }
 
 // Every config of a batch leaves with a correlation ID of its own, whatever
