@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Built on go-scrapfly v1.12.2, up from v1.12.1.
+
+### Fixed
+
+- `scrape` follows the redirect of an `http://` `--host` to the same address in `https://` again. Any other redirect
+  of the host is returned: give `--host` the final URL.
+
 ## 1.2.2 (2026-12-27)
 
 ### Changed
