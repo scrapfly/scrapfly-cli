@@ -5,11 +5,17 @@
 ### Changed
 
 - `scrape --proxified` writes the status and the location of a page's redirect to stderr.
-- The `vault` service commands send the API key in the header `Authorization: Bearer`, no longer in the URL, except to a
-  `--browser-host` with a user name.
+- The commands send the API key in the header `Authorization: Bearer`, no longer in the URL of a request. It stays in the
+  WebSocket URL of a browser, in the URL of the `exit-peer` download, in the URLs of a result's screenshots and
+  attachments, and in every request to a `--host` or `--browser-host` with a user name. A redirect to another domain no
+  longer carries the key: give `--host` and `--browser-host` the final URL.
+- Built on go-scrapfly v1.13.0, up from v1.12.2.
 
 ### Fixed
 
+- `scrape` with the method `HEAD`: a page that answers a 2xx other than 200 is a result, a header the page repeats has all
+  its values, joined with `, `, and a scrape with `--webhook` has the status `QUEUED`, `success` false and the
+  `status_code` 0 until it runs.
 - The `vault` service commands and the `exit-peer` download report a failed request the same way.
 - The `vault` service commands and the `exit-peer` download follow the redirect of an `http://` host to the same address in
   `https://`. Any other redirect is an error that names its status.

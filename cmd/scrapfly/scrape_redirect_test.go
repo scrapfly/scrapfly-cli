@@ -19,6 +19,7 @@ func TestScrapeRedirect(t *testing.T) {
 		"head":           {args: []string{"--method", "HEAD"}, status: http.StatusFound, want: `"status_code": 302`},
 		"proxified":      {args: []string{"--proxified"}, status: http.StatusFound, want: "moved", notices: 1},
 		"proxified page": {args: []string{"--proxified"}, status: http.StatusCreated, want: "moved"},
+		"proxified 404":  {args: []string{"--proxified"}, status: http.StatusNotFound, want: "moved"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var requests atomic.Int32

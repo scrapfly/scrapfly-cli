@@ -952,7 +952,8 @@ func vaultAPIError(status int, body []byte) error {
 // ----------------------------------------------------------------------
 
 // emitVault is the single exit for every vault command. It owns the error path
-// because a *url.Error stringifies the request URL, which carries the api key.
+// because a *url.Error stringifies the request URL, which carries the api key when the
+// host has a user name.
 func emitVault(flags *rootFlags, product string, res map[string]any, err error, pretty func(io.Writer, map[string]any)) error {
 	if err != nil {
 		return redactURLError(err)

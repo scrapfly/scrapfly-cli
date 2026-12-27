@@ -141,22 +141,29 @@ func TestBrowserExecuteFailure(t *testing.T) {
 	for _, tc := range []struct{ name, message string }{
 		{"dial", "cdp dial:"},
 		{"unblock", "unblock request failed"},
+		{"unblock with a user", "/unblock?key=REDACTED"},
 	} {
 		for _, row := range redactRows {
 			t.Run(tc.name+"/"+row.name, func(t *testing.T) {
 				setRedactEnv(t, row.env)
 				var reached atomic.Bool
 				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					if tc.name == "dial" {
+					switch tc.name {
+					case "dial":
 						reached.Store(r.Header.Get("Upgrade") == "websocket" && r.URL.Query().Get("api_key") == "fake-api-key")
-					} else {
+					case "unblock with a user":
 						reached.Store(r.Method == "POST" && r.URL.Path == "/unblock" && r.URL.Query().Get("key") == "fake-api-key")
+					default:
+						reached.Store(r.Method == "POST" && r.URL.Path == "/unblock" && r.URL.RawQuery == "" && r.Header.Get("Authorization") == "Bearer fake-api-key")
 					}
 					panic(http.ErrAbortHandler)
 				}))
 				defer server.Close()
 				flags := browserTestFlags(t, &cdptest.Browser{})
 				flags.browserHost = server.URL
+				if tc.name == "unblock with a user" {
+					flags.browserHost = withUser(server.URL)
+				}
 				args := []string{"browser", "execute"}
 				if tc.name == "dial" {
 					args = append(args, "--ws", "ws"+strings.TrimPrefix(server.URL, "http")+"?"+credentialQuery())

@@ -173,8 +173,7 @@ func TestABrowserURLWhosePageFailsToOpenReleasesTheSessionItMadeAlone(t *testing
 				t.Fatalf("err = %v, want the page's failure", err)
 			}
 			session := upgradeQuery(t, browser).Get("session")
-			stop := "POST /session/" + session + "/stop?"
-			if stopped := slices.ContainsFunc(browser.Requests(), func(r string) bool { return strings.HasPrefix(r, stop) }); stopped != tc.stopped {
+			if stopped := slices.Contains(browser.Requests(), "POST /session/"+session+"/stop"); stopped != tc.stopped {
 				t.Errorf("requests = %q: session %s stopped %v, want %v", browser.Requests(), session, stopped, tc.stopped)
 			}
 			if named := strings.Contains(err.Error(), "scrapfly browser close "+session); named != tc.named {
