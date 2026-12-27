@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- `scrape --proxified` writes the status and the location of a page's redirect to stderr.
+
+### Fixed
+
+- The `vault` service commands and the `exit-peer` download report a failed request the same way.
+- The `vault` service commands and the `exit-peer` download follow no redirect: it is an error that names its status.
+
 ## 1.2.2 (2026-12-27)
 
 ### Changed

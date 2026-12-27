@@ -782,9 +782,29 @@ func vaultServicePath(vaultID, suffix string) string {
 	return "/vault/" + url.PathEscape(vaultID) + "/service" + suffix
 }
 
-// vaultServiceCall issues one linked-service request. These five endpoints are
-// absent from the go-scrapfly release go.mod pins, so they are built here; drop
-// this once the SDK ships them.
+// sendKeyed sends req, whose address holds the API key, and calls read with the answer. A redirect is an answer, and an
+// error does not name the address.
+func sendKeyed(req *http.Request, transport http.RoundTripper, timeout time.Duration, read func(*http.Response) error) error {
+	if timeout > 0 {
+		ctx, cancel := context.WithTimeout(req.Context(), timeout)
+		defer cancel()
+		req = req.WithContext(ctx)
+	}
+	if user := req.URL.User; user != nil {
+		password, _ := user.Password()
+		req.SetBasicAuth(user.Username(), password)
+	}
+	resp, err := transport.RoundTrip(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	return read(resp)
+}
+
+// vaultServiceCall issues one linked-service request. The request is built
+// here, not by go-scrapfly, so that a refusal keeps the code and the message of
+// vaultAPIError.
 //
 // The vault key rides in X-Vault-Key, never in the query string: a query string
 // is copied into access logs and error reports, a header is redacted by
@@ -812,7 +832,7 @@ func vaultServiceCall(ctx context.Context, flags *rootFlags, method, path string
 	}
 	req, err := http.NewRequestWithContext(ctx, method, reqURL, payload)
 	if err != nil {
-		return nil, err
+		return nil, redactURLError(err)
 	}
 	req.Header.Set("User-Agent", "scrapfly-cli/vault")
 	if body != nil {
@@ -826,23 +846,23 @@ func vaultServiceCall(ctx context.Context, flags *rootFlags, method, path string
 	if flags.insecure {
 		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
 	}
-	resp, err := (&http.Client{Timeout: flags.timeout, Transport: tr}).Do(req)
+	var status int
+	var raw []byte
+	err = sendKeyed(req, tr, flags.timeout, func(resp *http.Response) (err error) {
+		status = resp.StatusCode
+		raw, err = io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		return err
+	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("vault service request: %w", err)
 	}
-	defer resp.Body.Close()
-
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return nil, vaultAPIError(resp.StatusCode, raw)
+	if status < 200 || status > 299 {
+		return nil, vaultAPIError(status, raw)
 	}
 	res := map[string]any{}
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &res); err != nil {
-			return nil, fmt.Errorf("vault service response is not JSON (http %d)", resp.StatusCode)
+			return nil, fmt.Errorf("vault service response is not JSON (http %d)", status)
 		}
 	}
 	return res, nil

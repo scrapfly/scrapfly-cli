@@ -286,6 +286,9 @@ Flag groups:
 					return err
 				}
 				defer resp.Body.Close()
+				if location := resp.Header.Get("Location"); location != "" {
+					fmt.Fprintf(os.Stderr, "scrape %s answered %d, location %s\n", urls[0], resp.StatusCode, location)
+				}
 				sink := io.Writer(os.Stdout)
 				if flags.outputPath != "" {
 					f, err := os.Create(flags.outputPath)

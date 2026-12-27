@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -324,36 +325,37 @@ func resolveAuthAndHost(flags *rootFlags) (apiKey, host string, err error) {
 // On success returns (zipBytes, certNotAfter, nil). The not_after is
 // taken from the X-Cert-Not-After response header (RFC3339).
 func downloadBundle(host, apiKey, os, arch string, insecure bool, timeout time.Duration) ([]byte, string, error) {
-	url := fmt.Sprintf("%s/install/byop-connector/%s/%s?api_key=%s", host, os, arch, apiKey)
+	query := url.Values{"api_key": {apiKey}}.Encode()
+	address := fmt.Sprintf("%s/install/byop-connector/%s/%s?%s", host, os, arch, query)
 
 	tr := &http.Transport{}
 	if insecure {
 		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
 	}
-	c := &http.Client{Timeout: timeout, Transport: tr}
 
-	req, err := http.NewRequest(http.MethodGet, url, nil)
+	req, err := http.NewRequest(http.MethodGet, address, nil)
 	if err != nil {
-		return nil, "", fmt.Errorf("build request: %w", err)
+		return nil, "", fmt.Errorf("build request: %w", redactURLError(err))
 	}
 	req.Header.Set("Accept", "application/zip")
 	req.Header.Set("User-Agent", "scrapfly-cli/exit-peer")
 
-	resp, err := c.Do(req)
+	var bundle []byte
+	var certNotAfter string
+	err = sendKeyed(req, tr, timeout, func(resp *http.Response) (err error) {
+		if resp.StatusCode != http.StatusOK {
+			body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+			text := strings.NewReplacer(query, "api_key=REDACTED", apiKey, "REDACTED").Replace(string(body))
+			return fmt.Errorf("the endpoint returned %d: %s", resp.StatusCode, strings.TrimSpace(text[:min(len(text), 1024)]))
+		}
+		certNotAfter = resp.Header.Get("X-Cert-Not-After")
+		bundle, err = io.ReadAll(resp.Body)
+		return err
+	})
 	if err != nil {
-		// The error prints the request URL, api_key included.
-		return nil, "", fmt.Errorf("download bundle: %s", strings.ReplaceAll(err.Error(), apiKey, "REDACTED"))
+		return nil, "", fmt.Errorf("download bundle: %w", err)
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
-		return nil, "", fmt.Errorf("bundle endpoint returned %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
-	}
-	buf, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, "", fmt.Errorf("read bundle: %w", err)
-	}
-	return buf, resp.Header.Get("X-Cert-Not-After"), nil
+	return bundle, certNotAfter, nil
 }
 
 // unpackBundle extracts the zip into dir. Sets +x on the binary.
