@@ -5,11 +5,14 @@
 ### Changed
 
 - `scrape --proxified` writes the status and the location of a page's redirect to stderr.
+- The `vault` service commands send the API key in the header `Authorization: Bearer`, no longer in the URL, except to a
+  `--browser-host` with a user name.
 
 ### Fixed
 
 - The `vault` service commands and the `exit-peer` download report a failed request the same way.
-- The `vault` service commands and the `exit-peer` download follow no redirect: it is an error that names its status.
+- The `vault` service commands and the `exit-peer` download follow the redirect of an `http://` host to the same address in
+  `https://`. Any other redirect is an error that names its status.
 
 ## 1.2.3 (2026-12-27)
 

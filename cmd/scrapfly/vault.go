@@ -782,8 +782,8 @@ func vaultServicePath(vaultID, suffix string) string {
 	return "/vault/" + url.PathEscape(vaultID) + "/service" + suffix
 }
 
-// sendKeyed sends req, whose address holds the API key, and calls read with the answer. A redirect is an answer, and an
-// error does not name the address.
+// sendKeyed sends req, which holds the API key, and calls read with the answer. It follows one redirect, that of an http
+// host to the same address in https; any other is an answer. An error does not name the address.
 func sendKeyed(req *http.Request, transport http.RoundTripper, timeout time.Duration, read func(*http.Response) error) error {
 	if timeout > 0 {
 		ctx, cancel := context.WithTimeout(req.Context(), timeout)
@@ -798,8 +798,42 @@ func sendKeyed(req *http.Request, transport http.RoundTripper, timeout time.Dura
 	if err != nil {
 		return err
 	}
+	if isHTTPSUpgrade(req, resp) {
+		resp.Body.Close()
+		req = req.Clone(req.Context())
+		req.URL.Scheme, req.URL.Host = "https", strings.TrimSuffix(req.URL.Host, ":80")
+		req.Host = req.URL.Host
+		if req.GetBody != nil {
+			if req.Body, err = req.GetBody(); err != nil {
+				return err
+			}
+		}
+		if resp, err = transport.RoundTrip(req); err != nil {
+			return err
+		}
+	}
 	defer resp.Body.Close()
 	return read(resp)
+}
+
+// isHTTPSUpgrade reports whether resp redirects req, sent to an http host on the standard port, to its own address in
+// https, by a status that keeps its method and its body.
+func isHTTPSUpgrade(req *http.Request, resp *http.Response) bool {
+	switch resp.StatusCode {
+	case http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther:
+		if req.Method != http.MethodGet || req.Body != nil {
+			return false
+		}
+	default:
+		return false
+	}
+	asked := req.URL
+	to, err := url.Parse(resp.Header.Get("Location"))
+	return err == nil && asked.Scheme == "http" && to.Scheme == "https" &&
+		(asked.Port() == "" || asked.Port() == "80") && (to.Port() == "" || to.Port() == "443") &&
+		to.User == nil && to.Fragment == "" && strings.EqualFold(to.Hostname(), asked.Hostname()) &&
+		to.EscapedPath() == asked.EscapedPath() && to.RawQuery == asked.RawQuery
 }
 
 // vaultServiceCall issues one linked-service request. The request is built
@@ -808,18 +842,13 @@ func sendKeyed(req *http.Request, transport http.RoundTripper, timeout time.Dura
 //
 // The vault key rides in X-Vault-Key, never in the query string: a query string
 // is copied into access logs and error reports, a header is redacted by
-// convention.
+// convention. The API key goes in Authorization, or in the query for a host with a
+// user, which signs in by that header.
 func vaultServiceCall(ctx context.Context, flags *rootFlags, method, path string, query url.Values, vaultKey string, body map[string]any) (map[string]any, error) {
 	host, key, err := resolveBrowserRESTHost(flags)
 	if err != nil {
 		return nil, err
 	}
-	if query == nil {
-		query = url.Values{}
-	}
-	query.Set("key", key)
-	reqURL := host + path + "?" + query.Encode()
-
 	// A nil map means no body at all: the probe endpoint reads the request only
 	// when it is non-empty, and an explicit "null" would not be one.
 	var payload io.Reader
@@ -830,10 +859,19 @@ func vaultServiceCall(ctx context.Context, flags *rootFlags, method, path string
 		}
 		payload = bytes.NewReader(raw)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, reqURL, payload)
+	req, err := http.NewRequestWithContext(ctx, method, host+path, payload)
 	if err != nil {
 		return nil, redactURLError(err)
 	}
+	if req.URL.User == nil {
+		req.Header.Set("Authorization", "Bearer "+key)
+	} else {
+		if query == nil {
+			query = url.Values{}
+		}
+		query.Set("key", key)
+	}
+	req.URL.RawQuery = query.Encode()
 	req.Header.Set("User-Agent", "scrapfly-cli/vault")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
