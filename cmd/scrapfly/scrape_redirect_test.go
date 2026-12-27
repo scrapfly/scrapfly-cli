@@ -18,16 +18,14 @@ func TestScrapeRedirect(t *testing.T) {
 	}{
 		"head":           {args: []string{"--method", "HEAD"}, status: http.StatusFound, want: `"status_code": 302`},
 		"proxified":      {args: []string{"--proxified"}, status: http.StatusFound, want: "moved", notices: 1},
-		"proxified page": {args: []string{"--proxified"}, status: http.StatusOK, want: "moved"},
+		"proxified page": {args: []string{"--proxified"}, status: http.StatusCreated, want: "moved"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var requests atomic.Int32
 			page := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { requests.Add(1) }))
 			t.Cleanup(page.Close)
 			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				if row.status == http.StatusFound {
-					w.Header().Set("Location", page.URL)
-				}
+				w.Header().Set("Location", page.URL)
 				w.WriteHeader(row.status)
 				_, _ = w.Write([]byte("moved"))
 			}))

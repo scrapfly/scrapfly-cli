@@ -286,7 +286,7 @@ Flag groups:
 					return err
 				}
 				defer resp.Body.Close()
-				if location := resp.Header.Get("Location"); location != "" {
+				if location := resp.Header.Get("Location"); location != "" && resp.StatusCode/100 == 3 {
 					fmt.Fprintf(os.Stderr, "scrape %s answered %d, location %s\n", urls[0], resp.StatusCode, location)
 				}
 				sink := io.Writer(os.Stdout)
