@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Built on go-scrapfly v1.12.1, up from v1.12.0.
+
+### Fixed
+
+- `scrape` with `--method HEAD` or `--proxified` returns the redirect of the page instead of following it: the
+  `status_code` is the page's 3xx, and `--proxified` writes the body of that answer.
+
 ## 1.2.1 (2026-12-25)
 
 ### Fixed
