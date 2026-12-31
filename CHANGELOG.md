@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Update the dependencies golang.org/x/net, golang.org/x/text and google.golang.org/grpc.
+
 ## 1.3.1 (2026-12-29)
 
 ### Changed
